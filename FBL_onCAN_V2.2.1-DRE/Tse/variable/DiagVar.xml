@@ -1,0 +1,49 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<systemvariables version="4">
+  <namespace name="" comment="" interface="">
+    <namespace name="diagnostic" comment="" interface="">
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="AppFile_1" comment="" bitcount="0" isSigned="true" encoding="65001" type="string" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="AppFile_2" comment="" bitcount="0" isSigned="true" encoding="65001" type="string" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="AppFile_3" comment="" bitcount="0" isSigned="true" encoding="65001" type="string" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="AppFile_4" comment="" bitcount="0" isSigned="true" encoding="65001" type="string" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="AppFile_5" comment="" bitcount="0" isSigned="true" encoding="65001" type="string" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="AppFile_6" comment="" bitcount="0" isSigned="true" encoding="65001" type="string" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="AutoCheck" comment="" bitcount="32" isSigned="false" encoding="65001" type="int" startValue="1" minValue="0" minValuePhys="0" maxValue="1" maxValuePhys="1" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="CANtype" comment="总线类型" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" minValue="0" minValuePhys="0" maxValue="2" maxValuePhys="2">
+        <valuetable name="CANType" definesMinMax="true">
+          <valuetableentry value="0" lowerBound="0" upperBound="0" description="CAN" displayString="CAN" />
+          <valuetableentry value="1" lowerBound="1" upperBound="1" description="CANFD" displayString="CANFD" />
+          <valuetableentry value="2" lowerBound="2" upperBound="2" description="CANFD_DLC8" displayString="CANFD_DLC8" />
+        </valuetable>
+      </variable>
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="ClearFilePath" comment="清掉文件路径" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" maxValue="1" maxValuePhys="1" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="FBL_Result_LED" comment="" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" minValue="0" minValuePhys="0" maxValue="1" maxValuePhys="1" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="0x" name="FBLProgress" comment="刷新进程" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" maxValue="100" maxValuePhys="100" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="FCDelayTime" comment="流控帧延迟时间（微秒）" bitcount="32" isSigned="false" encoding="65001" type="int" startValue="0" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="Flash_start" comment="开始刷写测试" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="FlashDriverFile" comment="" bitcount="0" isSigned="true" encoding="65001" type="string" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="ForcedRefresh" comment="0是强刷，1是不强刷" bitcount="32" isSigned="false" encoding="65001" type="int" startValue="1" minValue="0" minValuePhys="0" maxValue="1" maxValuePhys="1" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="InitTime" comment="初始化时间（s）" bitcount="32" isSigned="false" encoding="65001" type="int" startValue="0" minValue="0" minValuePhys="0" maxValue="5" maxValuePhys="5" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="is_comstom_time" comment="是否自定义升级时间" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" minValue="0" minValuePhys="0" maxValue="1" maxValuePhys="1" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="isDLC8" comment="" bitcount="32" isSigned="false" encoding="65001" type="int" startValue="0" minValue="0" minValuePhys="0" maxValue="1" maxValuePhys="1" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="isNewHeader" comment="" bitcount="32" isSigned="false" encoding="65001" type="int" startValue="1" minValue="0" minValuePhys="0" maxValue="1" maxValuePhys="1" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="N_AS" comment="N_AS参数，防止数据超时无法发出" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="500" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="NRC78jiange" comment="" bitcount="64" isSigned="false" encoding="65001" type="longlong" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="ProgrammingOrConfigurationDate0" comment="升级时间年（byte0）" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" minValue="0" minValuePhys="0" maxValue="255" maxValuePhys="255" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="ProgrammingOrConfigurationDate1" comment="升级日期年1" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" minValue="0" minValuePhys="0" maxValue="255" maxValuePhys="255" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="ProgrammingOrConfigurationDate2" comment="升级日期月" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" minValue="0" minValuePhys="0" maxValue="255" maxValuePhys="255" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="ProgrammingOrConfigurationDate3" comment="升级日期日" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" minValue="0" minValuePhys="0" maxValue="255" maxValuePhys="255" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="0x" name="RequestID" comment="诊断请求ID" bitcount="32" isSigned="true" encoding="65001" type="int" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="0x" name="ResponseID" comment="诊断响应ID" bitcount="32" isSigned="true" encoding="65001" type="int" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="SecurityFile" comment="" bitcount="0" isSigned="true" encoding="65001" type="string" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="Time_OTA31_22" comment="" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="1" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="TimeoutFor36" comment="36服务单次最大传输时间，单位s" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="60" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="TimePara" comment="client端时间参数 1 server端时间参数 0" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" minValue="0" minValuePhys="0" maxValue="1" maxValuePhys="1">
+        <valuetable name="TimePara" definesMinMax="true">
+          <valuetableentry value="0" lowerBound="0" upperBound="0" description="Server" displayString="Server" />
+          <valuetableentry value="1" lowerBound="1" upperBound="1" description="Client" displayString="Client" />
+        </valuetable>
+      </variable>
+    </namespace>
+  </namespace>
+</systemvariables>

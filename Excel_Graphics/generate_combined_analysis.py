@@ -13,6 +13,8 @@ import sys
 import glob
 import json
 import csv
+import re
+import shutil
 import xlsxwriter
 
 # 16通道工程配色
@@ -450,6 +452,7 @@ def generate_dual_interactive_html(
     overall_min_t = min(s['min'] for s in t_stats) if t_stats else 0
     overall_max_t = max(s['max'] for s in t_stats) if t_stats else 0
     max_rise_t = max(s['rise'] for s in t_stats) if t_stats else 0
+    peak_ch_name = max(t_stats, key=lambda s: s['max'])['name'] if t_stats else "全通道"
     
     html_content = f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -737,7 +740,7 @@ def generate_dual_interactive_html(
                 <div class="kpi-value">{t_times[-1] if t_times else ""}</div>
             </div>
             <div class="kpi-card">
-                <div class="kpi-label">最高温度 (CH8)</div>
+                <div class="kpi-label">最高温度 ({peak_ch_name})</div>
                 <div class="kpi-value hot">{overall_max_t:.2f} ℃</div>
             </div>
             <div class="kpi-card">
@@ -824,7 +827,7 @@ def generate_dual_interactive_html(
             <!-- 温度实时通道卡片 -->
             <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; color: var(--text-muted);">
                 <span>16通道实时温度读数:</span>
-                <span id="hud-peak-name" style="color: #f43f5e;">最高: CH8</span>
+                <span id="hud-peak-name" style="color: #f43f5e;">最高: {peak_ch_name} ({overall_max_t:.2f} ℃)</span>
             </div>
             <div class="channels-grid" id="hud-ch-grid">
                 <!-- JS 动态注入 -->
@@ -1161,6 +1164,11 @@ def generate_dual_interactive_html(
         f.write(html_content)
     print(f"成功生成双图联动 HTML: {output_html}")
 
+def normalize_name(name):
+    s = os.path.splitext(name)[0]
+    s = re.sub(r'[\s\u3000]+', '', s)
+    return s.lower()
+
 def auto_pair_folder(folder_path):
     all_files = os.listdir(folder_path)
     csv_files = [f for f in all_files if f.lower().endswith('.csv') or '.csv.' in f.lower()]
@@ -1168,22 +1176,50 @@ def auto_pair_folder(folder_path):
     curr_files = [f for f in csv_files if '电流' in f]
     
     pairs = []
-    if len(temp_files) == 1 and len(curr_files) == 1:
-        pairs.append((os.path.join(folder_path, temp_files[0]), os.path.join(folder_path, curr_files[0])))
-    else:
-        for t_f in temp_files:
-            matched = None
-            for c_f in curr_files:
-                for kw in ['高档', '中档', '低档']:
-                    if kw in t_f and kw in c_f:
-                        matched = c_f
-                        break
-                if matched:
+    used_curr = set()
+    
+    # 1. 精准规范化匹配：去除空格、统一小写，将'温度'替换为'电流'
+    for t_f in temp_files:
+        t_norm = normalize_name(t_f).replace('温度', '电流')
+        best_c = None
+        for c_f in curr_files:
+            if c_f in used_curr:
+                continue
+            c_norm = normalize_name(c_f)
+            if t_norm == c_norm:
+                best_c = c_f
+                break
+        if best_c:
+            pairs.append((os.path.join(folder_path, t_f), os.path.join(folder_path, best_c)))
+            used_curr.add(best_c)
+            
+    # 2. 对未精准匹配的文件，按档位(高档/中档/低档)及字符相似度进行最佳匹配
+    for t_f in temp_files:
+        if any(p[0] == os.path.join(folder_path, t_f) for p in pairs):
+            continue
+        t_norm = normalize_name(t_f)
+        best_c = None
+        max_score = -1
+        for c_f in curr_files:
+            if c_f in used_curr:
+                continue
+            c_norm = normalize_name(c_f)
+            gear_match = False
+            for kw in ['高档', '中档', '低档']:
+                if kw in t_norm and kw in c_norm:
+                    gear_match = True
                     break
-            if not matched and len(curr_files) == 1:
-                matched = curr_files[0]
-            if matched:
-                pairs.append((os.path.join(folder_path, t_f), os.path.join(folder_path, matched)))
+            score = 0
+            if gear_match:
+                score += 100
+            score += len(set(t_norm) & set(c_norm))
+            if score > max_score and (gear_match or len(curr_files) == 1):
+                max_score = score
+                best_c = c_f
+        if best_c:
+            pairs.append((os.path.join(folder_path, t_f), os.path.join(folder_path, best_c)))
+            used_curr.add(best_c)
+            
     return pairs
 
 def main():
@@ -1200,6 +1236,15 @@ def main():
     elif len(args.inputs) == 1 and os.path.isdir(args.inputs[0]):
         # 处理传入的指定目录
         folder = os.path.abspath(args.inputs[0])
+        # 自动复制 echarts.min.js 到目标目录以便纯离线浏览
+        js_src = os.path.join(base_dir, 'echarts.min.js')
+        js_dst = os.path.join(folder, 'echarts.min.js')
+        if os.path.exists(js_src) and not os.path.exists(js_dst):
+            try:
+                shutil.copy2(js_src, js_dst)
+            except Exception:
+                pass
+
         pairs = auto_pair_folder(folder)
         if not pairs:
             print(f"在目录 {folder} 中未找到可自动配对的温度与电流 CSV 文件。")

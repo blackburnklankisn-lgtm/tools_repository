@@ -1,0 +1,792 @@
+<?xml version="1.0"?>
+<Panel Type="Vector.CANalyzer.Panels.PanelSerializer, Vector.CANalyzer.Panels.Serializer, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null">
+  <Object Type="Vector.CANalyzer.Panels.Runtime.Panel, Vector.CANalyzer.Panels.Common, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="Panel" Children="Controls" ControlName="GAC FBL Tool">
+    <Object Type="Vector.CANalyzer.Panels.Design.LEDControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="LEDControl1" ControlName="FBL_Result_LED_Control">
+      <Property Name="Name">LEDControl1</Property>
+      <Property Name="Size">22, 24</Property>
+      <Property Name="Location">573, 32</Property>
+      <Property Name="UsedLEDColorOff">LimeGreen</Property>
+      <Property Name="SymbolConfiguration">5;16;diagnostic;;;FBL_Result_LED;1;;;-1;;;</Property>
+      <Property Name="TabIndex">104</Property>
+    </Object>
+    <Object Type="Vector.CANalyzer.Panels.Design.VectorTabControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="VectorTabControl1" Children="Controls" ControlName="设备设置">
+      <Object Type="Vector.CANalyzer.Panels.Design.VectorTabPage, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="VectorTabPage1" Children="Controls" ControlName="设备设置">
+        <Object Type="Vector.CANalyzer.Panels.Design.ProgressBarControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="ProgressBarControl1" Children="Controls" ControlName="Progress Bar">
+          <Property Name="Name">ProgressBarControl1</Property>
+          <Property Name="Size">590, 20</Property>
+          <Property Name="Location">15, 329</Property>
+          <Property Name="OriginValue">0</Property>
+          <Property Name="DecimalPlaces">0</Property>
+          <Property Name="ValueSize">38, 30</Property>
+          <Property Name="SymbolConfiguration">5;16;diagnostic;;;FBLProgress;1;;;-1;;;</Property>
+        </Object>
+        <Object Type="Vector.CANalyzer.Panels.Design.ButtonControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="ButtonControl1" Children="Controls" ControlName="Button">
+          <Property Name="Name">ButtonControl1</Property>
+          <Property Name="Size">100, 23</Property>
+          <Property Name="Location">610, 327</Property>
+          <Property Name="Text">CleanFilePath</Property>
+          <Property Name="SymbolConfiguration">5;16;diagnostic;;;ClearFilePath;1;;;-1;;;</Property>
+          <Property Name="TabIndex">104</Property>
+        </Object>
+        <Object Type="Vector.CANalyzer.Panels.Design.GroupBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="GroupBoxControl4" Children="Controls" ControlName="Group Box 3">
+          <Object Type="Vector.CANalyzer.Panels.Design.TextBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="TextBoxControl9" Children="Controls" ControlName="Input/Output Box">
+            <Property Name="Name">TextBoxControl9</Property>
+            <Property Name="Size">207, 21</Property>
+            <Property Name="Location">152, 53</Property>
+            <Property Name="AlarmUpperTextColor">WindowText</Property>
+            <Property Name="ValueDecimalPlaces">0</Property>
+            <Property Name="AlarmLowerBkgColor">Salmon</Property>
+            <Property Name="ValueDisplay">Hexadecimal</Property>
+            <Property Name="AlarmUpperBkgColor">IndianRed</Property>
+            <Property Name="AlarmLowerTextColor">WindowText</Property>
+            <Property Name="BoxFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmUpperFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmLowerFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmGeneralSettings">1;0;0;0</Property>
+            <Property Name="DisplayLabel">Left</Property>
+            <Property Name="DescriptionText">OTA 31服务进22服务时间(秒)：</Property>
+            <Property Name="DescriptionSize">178, 23</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;Time_OTA31_22;1;;;-1;;;</Property>
+            <Property Name="TabIndex">108</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.ButtonControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="ButtonControl2" Children="Controls" ControlName="Button 4">
+            <Property Name="Name">ButtonControl2</Property>
+            <Property Name="Size">112, 35</Property>
+            <Property Name="Location">580, 28</Property>
+            <Property Name="Font">SimSun, 11pt</Property>
+            <Property Name="Text">启动测试</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;Flash_start;1;;;-1;;;</Property>
+            <Property Name="TabIndex">106</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.ComboBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="ComboBoxControl2" Children="Controls" ControlName="Combo Box">
+            <Property Name="Name">ComboBoxControl2</Property>
+            <Property Name="Size">152, 20</Property>
+            <Property Name="Location">152, 22</Property>
+            <Property Name="DropDownWidth">73</Property>
+            <Property Name="BackColor">Window</Property>
+            <Property Name="ForeColor">WindowText</Property>
+            <Property Name="TextBackColor">White</Property>
+            <Property Name="TextFont">SimSun, 10pt</Property>
+            <Property Name="DisplayLabel">Left</Property>
+            <Property Name="DescriptionText">总线类型:</Property>
+            <Property Name="DescriptionSize">67, 22</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;CANtype;1;;;-1;;;</Property>
+            <Property Name="TabIndex">103</Property>
+            <Property Name="UsedValueTable">PhysicalValue</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.ComboBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="ComboBoxControl1" Children="Controls" ControlName="Combo Box">
+            <Property Name="Name">ComboBoxControl1</Property>
+            <Property Name="Size">137, 20</Property>
+            <Property Name="Location">413, 53</Property>
+            <Property Name="DropDownWidth">73</Property>
+            <Property Name="BackColor">Window</Property>
+            <Property Name="ForeColor">WindowText</Property>
+            <Property Name="TextBackColor">White</Property>
+            <Property Name="TextFont">SimSun, 10pt</Property>
+            <Property Name="DisplayLabel">Left</Property>
+            <Property Name="DescriptionText">时间要求:</Property>
+            <Property Name="DescriptionSize">67, 22</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;TimePara;1;;;-1;;;</Property>
+            <Property Name="TabIndex">99</Property>
+            <Property Name="UsedValueTable">PhysicalValue</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.StaticTextControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="StaticTextControl3" Children="Controls" ControlName="ElemST">
+            <Property Name="Name">StaticTextControl3</Property>
+            <Property Name="Size">0, 16</Property>
+            <Property Name="Location">376, 28</Property>
+            <Property Name="BackColor">White</Property>
+            <Property Name="Font">NSimSun, 10.5pt</Property>
+            <Property Name="Text">
+            </Property>
+            <Property Name="ForeColor">Black</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.CheckBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="CheckBoxControl1" Children="Controls" ControlName="forceflash">
+            <Property Name="Name">CheckBoxControl1</Property>
+            <Property Name="Size">54, 23</Property>
+            <Property Name="Location">413, 21</Property>
+            <Property Name="Text">强刷</Property>
+            <Property Name="UncheckValue">1</Property>
+            <Property Name="CheckValue">0</Property>
+            <Property Name="Font">SimSun, 9.75pt, style=Bold</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;ForcedRefresh;1;;;-1;;;</Property>
+            <Property Name="TabIndex">91</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.TextBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="TextBoxControl4" Children="Controls" ControlName="Input/Output Box">
+            <Property Name="Name">TextBoxControl4</Property>
+            <Property Name="Size">121, 21</Property>
+            <Property Name="Location">13, 51</Property>
+            <Property Name="AlarmUpperTextColor">WindowText</Property>
+            <Property Name="ValueDecimalPlaces">0</Property>
+            <Property Name="AlarmLowerBkgColor">Salmon</Property>
+            <Property Name="ValueDisplay">Hexadecimal</Property>
+            <Property Name="AlarmUpperBkgColor">IndianRed</Property>
+            <Property Name="AlarmLowerTextColor">WindowText</Property>
+            <Property Name="BoxFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmUpperFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmLowerFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmGeneralSettings">1;0;0;0</Property>
+            <Property Name="DisplayLabel">Left</Property>
+            <Property Name="DescriptionText">响应ID: 0x</Property>
+            <Property Name="DescriptionSize">66, 23</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;ResponseID;1;;;-1;;;</Property>
+            <Property Name="TabIndex">1</Property>
+            <Property Name="UsedValueTable">PhysicalValue</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.TextBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="TextBoxControl3" Children="Controls" ControlName="Input/Output Box">
+            <Property Name="Name">TextBoxControl3</Property>
+            <Property Name="Size">121, 21</Property>
+            <Property Name="Location">13, 22</Property>
+            <Property Name="AlarmUpperTextColor">WindowText</Property>
+            <Property Name="ValueDecimalPlaces">0</Property>
+            <Property Name="AlarmLowerBkgColor">Salmon</Property>
+            <Property Name="ValueDisplay">Hexadecimal</Property>
+            <Property Name="AlarmUpperBkgColor">IndianRed</Property>
+            <Property Name="AlarmLowerTextColor">WindowText</Property>
+            <Property Name="BoxFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmUpperFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmLowerFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmGeneralSettings">1;0;0;0</Property>
+            <Property Name="DisplayLabel">Left</Property>
+            <Property Name="DescriptionText">请求ID: 0x</Property>
+            <Property Name="DescriptionSize">66, 23</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;RequestID;1;;;-1;;;</Property>
+            <Property Name="TabIndex">0</Property>
+            <Property Name="UsedValueTable">PhysicalValue</Property>
+          </Object>
+          <Property Name="Name">GroupBoxControl4</Property>
+          <Property Name="Size">708, 87</Property>
+          <Property Name="Location">8, 10</Property>
+          <Property Name="Text">ECU配置区</Property>
+          <Property Name="TabIndex">103</Property>
+        </Object>
+        <Object Type="Vector.CANalyzer.Panels.Design.GroupBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="GroupBoxControl3" Children="Controls" ControlName="Group Box 2">
+          <Object Type="Vector.CANalyzer.Panels.Design.PathControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="PathControl8" Children="Controls" ControlName="SecurityFile">
+            <Property Name="Name">PathControl8</Property>
+            <Property Name="Size">316, 23</Property>
+            <Property Name="Location">15, 22</Property>
+            <Property Name="DlgTitle">
+            </Property>
+            <Property Name="FileDlgFilter">Security File (*.dll)|*.dll|All Files|*.*</Property>
+            <Property Name="Font">Arial, 8.25pt</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;SecurityFile;4;;;-1;;;</Property>
+            <Property Name="TabIndex">8</Property>
+          </Object>
+          <Property Name="Name">GroupBoxControl3</Property>
+          <Property Name="Size">346, 57</Property>
+          <Property Name="Location">370, 103</Property>
+          <Property Name="Text">Security File:</Property>
+          <Property Name="TabIndex">102</Property>
+        </Object>
+        <Object Type="Vector.CANalyzer.Panels.Design.GroupBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="GroupBoxControl2" Children="Controls" ControlName="Group Box 2">
+          <Object Type="Vector.CANalyzer.Panels.Design.PathControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="PathControl23" Children="Controls" ControlName="FlashDriverFile">
+            <Property Name="Name">PathControl23</Property>
+            <Property Name="Size">316, 23</Property>
+            <Property Name="Location">17, 22</Property>
+            <Property Name="DlgTitle">
+            </Property>
+            <Property Name="FileDlgFilter">Flash File (*.bin)|*.bin|All Files|*.*</Property>
+            <Property Name="Font">Arial, 8.25pt</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;FlashDriverFile;4;;;-1;;;</Property>
+            <Property Name="TabIndex">23</Property>
+          </Object>
+          <Property Name="Name">GroupBoxControl2</Property>
+          <Property Name="Size">346, 57</Property>
+          <Property Name="Location">4, 103</Property>
+          <Property Name="Text">Flash Driver File:</Property>
+          <Property Name="TabIndex">101</Property>
+        </Object>
+        <Object Type="Vector.CANalyzer.Panels.Design.GroupBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="GroupBoxControl1" Children="Controls" ControlName="Group Box">
+          <Object Type="Vector.CANalyzer.Panels.Design.PathControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="PathControl2" Children="Controls" ControlName="AppFile_6">
+            <Property Name="Name">PathControl2</Property>
+            <Property Name="Size">349, 23</Property>
+            <Property Name="Location">357, 108</Property>
+            <Property Name="DlgTitle">
+            </Property>
+            <Property Name="FileDlgFilter">Flash File (*.bin)|*.bin|All Files|*.*</Property>
+            <Property Name="Font">Arial, 8.25pt</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;AppFile_6;4;;;-1;;;</Property>
+            <Property Name="TabIndex">25</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.PathControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="PathControl3" Children="Controls" ControlName="AppFile_5">
+            <Property Name="Name">PathControl3</Property>
+            <Property Name="Size">349, 23</Property>
+            <Property Name="Location">357, 65</Property>
+            <Property Name="DlgTitle">
+            </Property>
+            <Property Name="FileDlgFilter">Flash File (*.bin)|*.bin|All Files|*.*</Property>
+            <Property Name="Font">Arial, 8.25pt</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;AppFile_5;4;;;-1;;;</Property>
+            <Property Name="TabIndex">26</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.PathControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="PathControl4" Children="Controls" ControlName="AppFile_4">
+            <Property Name="Name">PathControl4</Property>
+            <Property Name="Size">349, 23</Property>
+            <Property Name="Location">357, 22</Property>
+            <Property Name="DlgTitle">
+            </Property>
+            <Property Name="FileDlgFilter">Flash File (*.bin)|*.bin|All Files|*.*</Property>
+            <Property Name="Font">Arial, 8.25pt</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;AppFile_4;4;;;-1;;;</Property>
+            <Property Name="TabIndex">27</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.PathControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="PathControl5" Children="Controls" ControlName="AppFile_3">
+            <Property Name="Name">PathControl5</Property>
+            <Property Name="Size">339, 23</Property>
+            <Property Name="Location">12, 109</Property>
+            <Property Name="DlgTitle">
+            </Property>
+            <Property Name="FileDlgFilter">Flash File (*.bin)|*.bin|All Files|*.*</Property>
+            <Property Name="Font">Arial, 8.25pt</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;AppFile_3;4;;;-1;;;</Property>
+            <Property Name="TabIndex">28</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.PathControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="PathControl6" Children="Controls" ControlName="AppFile_2">
+            <Property Name="Name">PathControl6</Property>
+            <Property Name="Size">339, 23</Property>
+            <Property Name="Location">12, 64</Property>
+            <Property Name="DlgTitle">
+            </Property>
+            <Property Name="FileDlgFilter">Flash File (*.bin)|*.bin|All Files|*.*</Property>
+            <Property Name="Font">Arial, 8.25pt</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;AppFile_2;4;;;-1;;;</Property>
+            <Property Name="TabIndex">29</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.PathControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="PathControl24" Children="Controls" ControlName="AppFile_1">
+            <Property Name="Name">PathControl24</Property>
+            <Property Name="Size">339, 23</Property>
+            <Property Name="Location">11, 22</Property>
+            <Property Name="DlgTitle">
+            </Property>
+            <Property Name="FileDlgFilter">Flash File (*.bin)|*.bin|All Files|*.*</Property>
+            <Property Name="Font">Arial, 8.25pt</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;AppFile_1;4;;;-1;;;</Property>
+            <Property Name="TabIndex">30</Property>
+          </Object>
+          <Property Name="Name">GroupBoxControl1</Property>
+          <Property Name="Size">712, 151</Property>
+          <Property Name="Location">4, 167</Property>
+          <Property Name="Text">Application File:</Property>
+          <Property Name="TabIndex">100</Property>
+        </Object>
+        <Property Name="Name">VectorTabPage1</Property>
+        <Property Name="Size">732, 361</Property>
+        <Property Name="Location">4, 24</Property>
+        <Property Name="Text">ECU设置</Property>
+      </Object>
+      <Object Type="Vector.CANalyzer.Panels.Design.VectorTabPage, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="VectorTabPage2" Children="Controls" ControlName="设备设置">
+        <Object Type="Vector.CANalyzer.Panels.Design.GroupBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="GroupBoxControl5" Children="Controls" ControlName="Group Box 4">
+          <Object Type="Vector.CANalyzer.Panels.Design.TextBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="TextBoxControl8" Children="Controls" ControlName="Input/Output Box 3">
+            <Property Name="Name">TextBoxControl8</Property>
+            <Property Name="Size">54, 21</Property>
+            <Property Name="Location">170, 44</Property>
+            <Property Name="AlarmUpperTextColor">WindowText</Property>
+            <Property Name="ValueDecimalPlaces">0</Property>
+            <Property Name="AlarmLowerBkgColor">Salmon</Property>
+            <Property Name="ValueDisplay">Hexadecimal</Property>
+            <Property Name="AlarmUpperBkgColor">IndianRed</Property>
+            <Property Name="AlarmLowerTextColor">WindowText</Property>
+            <Property Name="AlarmGeneralSettings">1;2;0;255</Property>
+            <Property Name="DisplayLabel">Left</Property>
+            <Property Name="DescriptionText">日：</Property>
+            <Property Name="DescriptionSize">29, 23</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;ProgrammingOrConfigurationDate3;1;;;-1;;;</Property>
+            <Property Name="TabIndex">124</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.TextBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="TextBoxControl6" Children="Controls" ControlName="Input/Output Box 3">
+            <Property Name="Name">TextBoxControl6</Property>
+            <Property Name="Size">54, 21</Property>
+            <Property Name="Location">103, 44</Property>
+            <Property Name="AlarmUpperTextColor">WindowText</Property>
+            <Property Name="ValueDecimalPlaces">0</Property>
+            <Property Name="AlarmLowerBkgColor">Salmon</Property>
+            <Property Name="ValueDisplay">Hexadecimal</Property>
+            <Property Name="AlarmUpperBkgColor">IndianRed</Property>
+            <Property Name="AlarmLowerTextColor">WindowText</Property>
+            <Property Name="AlarmGeneralSettings">1;2;0;255</Property>
+            <Property Name="DisplayLabel">Left</Property>
+            <Property Name="DescriptionText">月：</Property>
+            <Property Name="DescriptionSize">29, 23</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;ProgrammingOrConfigurationDate2;1;;;-1;;;</Property>
+            <Property Name="TabIndex">123</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.TextBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="TextBoxControl5" Children="Controls" ControlName="Input/Output Box 3">
+            <Property Name="Name">TextBoxControl5</Property>
+            <Property Name="Size">27, 21</Property>
+            <Property Name="Location">64, 42</Property>
+            <Property Name="AlarmUpperTextColor">WindowText</Property>
+            <Property Name="ValueDecimalPlaces">0</Property>
+            <Property Name="AlarmLowerBkgColor">Salmon</Property>
+            <Property Name="ValueDisplay">Hexadecimal</Property>
+            <Property Name="AlarmUpperBkgColor">IndianRed</Property>
+            <Property Name="AlarmLowerTextColor">WindowText</Property>
+            <Property Name="AlarmGeneralSettings">1;2;0;255</Property>
+            <Property Name="DisplayLabel">Hide</Property>
+            <Property Name="DescriptionText">ProgrammingOrConfigurationDate1:</Property>
+            <Property Name="DescriptionSize">0, 0</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;ProgrammingOrConfigurationDate1;1;;;-1;;;</Property>
+            <Property Name="TabIndex">122</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.CheckBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="CheckBoxControl3" Children="Controls" ControlName="Check Box">
+            <Property Name="Name">CheckBoxControl3</Property>
+            <Property Name="Size">123, 16</Property>
+            <Property Name="Location">4, 21</Property>
+            <Property Name="Text">是否自定义升级日期</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;is_comstom_time;1;;;-1;;;</Property>
+            <Property Name="TabIndex">120</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.TextBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="TextBoxControl2" Children="Controls" ControlName="Input/Output Box 3">
+            <Property Name="Name">TextBoxControl2</Property>
+            <Property Name="Size">54, 21</Property>
+            <Property Name="Location">5, 42</Property>
+            <Property Name="AlarmUpperTextColor">WindowText</Property>
+            <Property Name="ValueDecimalPlaces">0</Property>
+            <Property Name="AlarmLowerBkgColor">Salmon</Property>
+            <Property Name="ValueDisplay">Hexadecimal</Property>
+            <Property Name="AlarmUpperBkgColor">IndianRed</Property>
+            <Property Name="AlarmLowerTextColor">WindowText</Property>
+            <Property Name="AlarmGeneralSettings">1;2;0;255</Property>
+            <Property Name="DisplayLabel">Left</Property>
+            <Property Name="DescriptionText">年：</Property>
+            <Property Name="DescriptionSize">29, 23</Property>
+            <Property Name="SymbolConfiguration">5;16;diagnostic;;;ProgrammingOrConfigurationDate0;1;;;-1;;;</Property>
+            <Property Name="TabIndex">121</Property>
+          </Object>
+          <Property Name="Name">GroupBoxControl5</Property>
+          <Property Name="Size">310, 72</Property>
+          <Property Name="Location">392, 158</Property>
+          <Property Name="Text">自定义升级时间</Property>
+          <Property Name="TabIndex">122</Property>
+        </Object>
+        <Object Type="Vector.CANalyzer.Panels.Design.TextBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="TextBoxControl7" Children="Controls" ControlName="Input/Output Box">
+          <Property Name="Name">TextBoxControl7</Property>
+          <Property Name="Size">195, 21</Property>
+          <Property Name="Location">154, 172</Property>
+          <Property Name="AlarmUpperTextColor">WindowText</Property>
+          <Property Name="ValueDecimalPlaces">0</Property>
+          <Property Name="AlarmLowerBkgColor">Salmon</Property>
+          <Property Name="ValueDisplay">Decimal</Property>
+          <Property Name="AlarmUpperBkgColor">IndianRed</Property>
+          <Property Name="AlarmLowerTextColor">WindowText</Property>
+          <Property Name="BoxFont">SimSun-ExtB, 10.5pt</Property>
+          <Property Name="AlarmUpperFont">SimSun-ExtB, 10.5pt</Property>
+          <Property Name="AlarmLowerFont">SimSun-ExtB, 10.5pt</Property>
+          <Property Name="AlarmGeneralSettings">1;0;0;0</Property>
+          <Property Name="DisplayLabel">Left</Property>
+          <Property Name="DescriptionText">复位后延长等待时间(s)：</Property>
+          <Property Name="DescriptionSize">147, 23</Property>
+          <Property Name="SymbolConfiguration">5;16;diagnostic;;;InitTime;1;;;-1;;;</Property>
+          <Property Name="TabIndex">118</Property>
+        </Object>
+        <Object Type="Vector.CANalyzer.Panels.Design.StaticTextControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="StaticTextControl2" Children="Controls" ControlName="ElemST">
+          <Property Name="Name">StaticTextControl2</Property>
+          <Property Name="Size">0, 16</Property>
+          <Property Name="Location">37, 196</Property>
+          <Property Name="BackColor">White</Property>
+          <Property Name="Font">NSimSun, 10.5pt</Property>
+          <Property Name="Text">
+          </Property>
+          <Property Name="ForeColor">Black</Property>
+        </Object>
+        <Object Type="Vector.CANalyzer.Panels.Design.CheckBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="CheckBoxControl2" Children="Controls" ControlName="Header">
+          <Property Name="Name">CheckBoxControl2</Property>
+          <Property Name="Size">136, 16</Property>
+          <Property Name="Location">7, 176</Property>
+          <Property Name="Text">NewHeader(eg:S.A00)</Property>
+          <Property Name="SymbolConfiguration">5;16;diagnostic;;;isNewHeader;1;;;-1;;;</Property>
+          <Property Name="TabIndex">117</Property>
+        </Object>
+        <Object Type="Vector.CANalyzer.Panels.Design.TextBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="TextBoxControl1" Children="Controls" ControlName="Input/Output Box 2">
+          <Property Name="Name">TextBoxControl1</Property>
+          <Property Name="Size">206, 21</Property>
+          <Property Name="Location">143, 198</Property>
+          <Property Name="AlarmUpperTextColor">WindowText</Property>
+          <Property Name="ValueDecimalPlaces">0</Property>
+          <Property Name="AlarmLowerBkgColor">Salmon</Property>
+          <Property Name="ValueDisplay">Decimal</Property>
+          <Property Name="AlarmUpperBkgColor">IndianRed</Property>
+          <Property Name="AlarmLowerTextColor">WindowText</Property>
+          <Property Name="AlarmGeneralSettings">1;0;0;0</Property>
+          <Property Name="DisplayLabel">Left</Property>
+          <Property Name="DescriptionText">连续帧延迟发送(μs):</Property>
+          <Property Name="DescriptionSize">128, 23</Property>
+          <Property Name="SymbolConfiguration">5;16;diagnostic;;;FCDelayTime;1;;;-1;;;</Property>
+          <Property Name="TabIndex">116</Property>
+        </Object>
+        <Object Type="Vector.CANalyzer.Panels.Design.GroupBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="GroupBoxControl6" Children="Controls" ControlName="Group Box 3">
+          <Object Type="Vector.CANalyzer.Panels.Design.CheckBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="CheckBoxControl8" Children="Controls" ControlName="Check Box 2">
+            <Property Name="Name">CheckBoxControl8</Property>
+            <Property Name="Size">78, 17</Property>
+            <Property Name="Location">453, 68</Property>
+            <Property Name="Text">上电/断电</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_Power_Voltage_ON_off;1;;;-1;;;</Property>
+            <Property Name="TabIndex">36</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.TextBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="TextBoxControl38" Children="Controls" ControlName="Input/Output Box 4">
+            <Property Name="Name">TextBoxControl38</Property>
+            <Property Name="Size">143, 21</Property>
+            <Property Name="Location">385, 105</Property>
+            <Property Name="AlarmUpperTextColor">WindowText</Property>
+            <Property Name="AlarmLowerBkgColor">Salmon</Property>
+            <Property Name="ValueDisplay">Decimal</Property>
+            <Property Name="AlarmUpperBkgColor">IndianRed</Property>
+            <Property Name="AlarmLowerTextColor">WindowText</Property>
+            <Property Name="AlarmGeneralSettings">1;2;0;20</Property>
+            <Property Name="DisplayLabel">Left</Property>
+            <Property Name="DescriptionText">当前电流（A）:</Property>
+            <Property Name="DescriptionSize">91, 23</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_Power_Current_Check;1;;;-1;;;</Property>
+            <Property Name="TabIndex">35</Property>
+            <Property Name="UsedValueTable">PhysicalValue</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.ButtonControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="ButtonControl5" Children="Controls" ControlName="Button 3">
+            <Property Name="Name">ButtonControl5</Property>
+            <Property Name="Size">75, 23</Property>
+            <Property Name="Location">294, 105</Property>
+            <Property Name="Text">查询电流</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_Power_Current_confirm;1;;;-1;;;</Property>
+            <Property Name="TabIndex">34</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.TextBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="TextBoxControl37" Children="Controls" ControlName="Input/Output Box 4">
+            <Property Name="Name">TextBoxControl37</Property>
+            <Property Name="Size">143, 21</Property>
+            <Property Name="Location">118, 104</Property>
+            <Property Name="AlarmUpperTextColor">WindowText</Property>
+            <Property Name="AlarmLowerBkgColor">Salmon</Property>
+            <Property Name="ValueDisplay">Decimal</Property>
+            <Property Name="AlarmUpperBkgColor">IndianRed</Property>
+            <Property Name="AlarmLowerTextColor">WindowText</Property>
+            <Property Name="AlarmGeneralSettings">1;2;0;20</Property>
+            <Property Name="DisplayLabel">Left</Property>
+            <Property Name="DescriptionText">当前电压（V）:</Property>
+            <Property Name="DescriptionSize">91, 23</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_Power_Voltage_Check;1;;;-1;;;</Property>
+            <Property Name="TabIndex">33</Property>
+            <Property Name="UsedValueTable">PhysicalValue</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.ButtonControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="ButtonControl4" Children="Controls" ControlName="Button 3">
+            <Property Name="Name">ButtonControl4</Property>
+            <Property Name="Size">75, 23</Property>
+            <Property Name="Location">27, 104</Property>
+            <Property Name="Text">查询电压</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_Power_Voltage_confirm;1;;;-1;;;</Property>
+            <Property Name="TabIndex">32</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.ButtonControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="ButtonControl3" Children="Controls" ControlName="Button 2">
+            <Property Name="Name">ButtonControl3</Property>
+            <Property Name="Size">75, 23</Property>
+            <Property Name="Location">453, 39</Property>
+            <Property Name="Text">设置电压</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_Power_Voltage_Set;1;;;-1;;;</Property>
+            <Property Name="TabIndex">31</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.CheckBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="CheckBoxControl7" Children="Controls" ControlName="Check Box 2">
+            <Property Name="Name">CheckBoxControl7</Property>
+            <Property Name="Size">72, 17</Property>
+            <Property Name="Location">626, 39</Property>
+            <Property Name="Text">连接电源</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_PowerInit;1;;;-1;;;</Property>
+            <Property Name="TabIndex">30</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.TextBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="TextBoxControl34" Children="Controls" ControlName="Input/Output Box 4">
+            <Property Name="Name">TextBoxControl34</Property>
+            <Property Name="Size">143, 21</Property>
+            <Property Name="Location">27, 53</Property>
+            <Property Name="AlarmUpperTextColor">WindowText</Property>
+            <Property Name="AlarmLowerBkgColor">Salmon</Property>
+            <Property Name="ValueDisplay">Decimal</Property>
+            <Property Name="AlarmUpperBkgColor">IndianRed</Property>
+            <Property Name="AlarmLowerTextColor">WindowText</Property>
+            <Property Name="AlarmGeneralSettings">1;2;0;20</Property>
+            <Property Name="DisplayLabel">Left</Property>
+            <Property Name="DescriptionText">电源电压（V）:</Property>
+            <Property Name="DescriptionSize">91, 23</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_Power_Voltage;1;;;-1;;;</Property>
+            <Property Name="TabIndex">3</Property>
+            <Property Name="UsedValueTable">PhysicalValue</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.TrackBarControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="TrackBarControl1" Children="Controls" ControlName="Track Bar">
+            <Property Name="Name">TrackBarControl1</Property>
+            <Property Name="Size">256, 55</Property>
+            <Property Name="Location">188, 42</Property>
+            <Property Name="Maximum">20</Property>
+            <Property Name="TickStyle">Both</Property>
+            <Property Name="MaximumDouble">20</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_Power_Voltage;1;;;-1;;;</Property>
+            <Property Name="TabIndex">2</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.TextBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="TextBoxControl32" Children="Controls" ControlName="Input/Output Box">
+            <Property Name="Name">TextBoxControl32</Property>
+            <Property Name="Size">143, 21</Property>
+            <Property Name="Location">555, 102</Property>
+            <Property Name="AlarmUpperTextColor">WindowText</Property>
+            <Property Name="ValueDecimalPlaces">0</Property>
+            <Property Name="AlarmLowerBkgColor">Salmon</Property>
+            <Property Name="ValueDisplay">Decimal</Property>
+            <Property Name="AlarmUpperBkgColor">IndianRed</Property>
+            <Property Name="AlarmLowerTextColor">WindowText</Property>
+            <Property Name="BoxFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmUpperFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmLowerFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmGeneralSettings">1;0;0;0</Property>
+            <Property Name="DisplayLabel">Left</Property>
+            <Property Name="DescriptionText">电源波特率：</Property>
+            <Property Name="DescriptionSize">79, 23</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_PowerBaudrate;1;;;-1;;;</Property>
+            <Property Name="TabIndex">1</Property>
+            <Property Name="UsedValueTable">PhysicalValue</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.TextBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="TextBoxControl33" Children="Controls" ControlName="Input/Output Box">
+            <Property Name="Name">TextBoxControl33</Property>
+            <Property Name="Size">143, 21</Property>
+            <Property Name="Location">555, 66</Property>
+            <Property Name="AlarmUpperTextColor">WindowText</Property>
+            <Property Name="ValueDecimalPlaces">0</Property>
+            <Property Name="AlarmLowerBkgColor">Salmon</Property>
+            <Property Name="ValueDisplay">Decimal</Property>
+            <Property Name="AlarmUpperBkgColor">IndianRed</Property>
+            <Property Name="AlarmLowerTextColor">WindowText</Property>
+            <Property Name="BoxFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmUpperFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmLowerFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmGeneralSettings">1;0;0;0</Property>
+            <Property Name="DisplayLabel">Left</Property>
+            <Property Name="DescriptionText">电源COM口：</Property>
+            <Property Name="DescriptionSize">72, 23</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_PowerCOM;1;;;-1;;;</Property>
+            <Property Name="TabIndex">0</Property>
+            <Property Name="UsedValueTable">PhysicalValue</Property>
+          </Object>
+          <Property Name="Name">GroupBoxControl6</Property>
+          <Property Name="Size">714, 147</Property>
+          <Property Name="Location">7, 5</Property>
+          <Property Name="Text">程控电源配置区</Property>
+          <Property Name="TabIndex">115</Property>
+        </Object>
+        <Object Type="Vector.CANalyzer.Panels.Design.GroupBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="GroupBoxControl12" Children="Controls" ControlName="Group Box 3">
+          <Object Type="Vector.CANalyzer.Panels.Design.TextBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="TextBoxControl35" Children="Controls" ControlName="Input/Output Box">
+            <Property Name="Name">TextBoxControl35</Property>
+            <Property Name="Size">155, 21</Property>
+            <Property Name="Location">540, 79</Property>
+            <Property Name="AlarmUpperTextColor">WindowText</Property>
+            <Property Name="ValueDecimalPlaces">0</Property>
+            <Property Name="AlarmLowerBkgColor">Salmon</Property>
+            <Property Name="ValueDisplay">Decimal</Property>
+            <Property Name="AlarmUpperBkgColor">IndianRed</Property>
+            <Property Name="AlarmLowerTextColor">WindowText</Property>
+            <Property Name="BoxFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmUpperFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmLowerFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmGeneralSettings">1;0;0;0</Property>
+            <Property Name="DisplayLabel">Left</Property>
+            <Property Name="DescriptionText">继电器波特率：</Property>
+            <Property Name="DescriptionSize">91, 23</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_RelayBaudrate;1;;;-1;;;</Property>
+            <Property Name="TabIndex">32</Property>
+            <Property Name="UsedValueTable">PhysicalValue</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.TextBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="TextBoxControl36" Children="Controls" ControlName="Input/Output Box">
+            <Property Name="Name">TextBoxControl36</Property>
+            <Property Name="Size">156, 21</Property>
+            <Property Name="Location">539, 40</Property>
+            <Property Name="AlarmUpperTextColor">WindowText</Property>
+            <Property Name="ValueDecimalPlaces">0</Property>
+            <Property Name="AlarmLowerBkgColor">Salmon</Property>
+            <Property Name="ValueDisplay">Decimal</Property>
+            <Property Name="AlarmUpperBkgColor">IndianRed</Property>
+            <Property Name="AlarmLowerTextColor">WindowText</Property>
+            <Property Name="BoxFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmUpperFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmLowerFont">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="AlarmGeneralSettings">1;0;0;0</Property>
+            <Property Name="DisplayLabel">Left</Property>
+            <Property Name="DescriptionText">继电器COM口：</Property>
+            <Property Name="DescriptionSize">85, 23</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_RelayCOM;1;;;-1;;;</Property>
+            <Property Name="TabIndex">31</Property>
+            <Property Name="UsedValueTable">PhysicalValue</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.CheckBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="CheckBoxControl6" Children="Controls" ControlName="Check Box 3">
+            <Property Name="Name">CheckBoxControl6</Property>
+            <Property Name="Size">108, 17</Property>
+            <Property Name="Location">417, 87</Property>
+            <Property Name="Text">继电器全部吸合</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_RelayALL;1;;;-1;;;</Property>
+            <Property Name="TabIndex">30</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.CheckBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="CheckBoxControl5" Children="Controls" ControlName="Check Box 2">
+            <Property Name="Name">CheckBoxControl5</Property>
+            <Property Name="Size">84, 17</Property>
+            <Property Name="Location">417, 50</Property>
+            <Property Name="Text">连接继电器</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_RelayInit;1;;;-1;;;</Property>
+            <Property Name="TabIndex">29</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.StaticTextControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="StaticTextControl8" Children="Controls" ControlName="Static Text 3">
+            <Property Name="Name">StaticTextControl8</Property>
+            <Property Name="Size">49, 15</Property>
+            <Property Name="Location">306, 88</Property>
+            <Property Name="Font">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="Text">Relay8</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.LEDControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="LEDControl6" ControlName="LED Control 2">
+            <Property Name="Name">LEDControl6</Property>
+            <Property Name="Size">23, 24</Property>
+            <Property Name="Location">361, 79</Property>
+            <Property Name="UsedLEDColorOff">GreenYellow</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_Relay8;1;;;-1;;;</Property>
+            <Property Name="TabIndex">27</Property>
+            <Property Name="SwitchValuesVTXml">&lt;Version&gt;2&lt;/Version&gt;&lt;Count&gt;2&lt;/Count&gt;&lt;RxValue&gt;0&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;0&lt;/TxValue&gt;&lt;Color&gt;GreenYellow&lt;/Color&gt;&lt;RxValue&gt;1&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;1&lt;/TxValue&gt;&lt;Color&gt;Red&lt;/Color&gt;</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.StaticTextControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="StaticTextControl9" Children="Controls" ControlName="Static Text 3">
+            <Property Name="Name">StaticTextControl9</Property>
+            <Property Name="Size">49, 15</Property>
+            <Property Name="Location">212, 88</Property>
+            <Property Name="Font">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="Text">Relay7</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.LEDControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="LEDControl7" ControlName="LED Control 2">
+            <Property Name="Name">LEDControl7</Property>
+            <Property Name="Size">23, 24</Property>
+            <Property Name="Location">267, 79</Property>
+            <Property Name="UsedLEDColorOff">GreenYellow</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_Relay7;1;;;-1;;;</Property>
+            <Property Name="TabIndex">25</Property>
+            <Property Name="SwitchValuesVTXml">&lt;Version&gt;2&lt;/Version&gt;&lt;Count&gt;2&lt;/Count&gt;&lt;RxValue&gt;0&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;0&lt;/TxValue&gt;&lt;Color&gt;GreenYellow&lt;/Color&gt;&lt;RxValue&gt;1&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;1&lt;/TxValue&gt;&lt;Color&gt;Red&lt;/Color&gt;</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.StaticTextControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="StaticTextControl10" Children="Controls" ControlName="Static Text 3">
+            <Property Name="Name">StaticTextControl10</Property>
+            <Property Name="Size">49, 15</Property>
+            <Property Name="Location">118, 88</Property>
+            <Property Name="Font">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="Text">Relay6</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.LEDControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="LEDControl8" ControlName="LED Control 2">
+            <Property Name="Name">LEDControl8</Property>
+            <Property Name="Size">23, 24</Property>
+            <Property Name="Location">173, 79</Property>
+            <Property Name="UsedLEDColorOff">GreenYellow</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_Relay6;1;;;-1;;;</Property>
+            <Property Name="TabIndex">23</Property>
+            <Property Name="SwitchValuesVTXml">&lt;Version&gt;2&lt;/Version&gt;&lt;Count&gt;2&lt;/Count&gt;&lt;RxValue&gt;0&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;0&lt;/TxValue&gt;&lt;Color&gt;GreenYellow&lt;/Color&gt;&lt;RxValue&gt;1&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;1&lt;/TxValue&gt;&lt;Color&gt;Red&lt;/Color&gt;</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.StaticTextControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="StaticTextControl11" Children="Controls" ControlName="Static Text 3">
+            <Property Name="Name">StaticTextControl11</Property>
+            <Property Name="Size">49, 15</Property>
+            <Property Name="Location">19, 88</Property>
+            <Property Name="Font">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="Text">Relay5</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.LEDControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="LEDControl9" ControlName="LED Control 2">
+            <Property Name="Name">LEDControl9</Property>
+            <Property Name="Size">23, 24</Property>
+            <Property Name="Location">74, 79</Property>
+            <Property Name="UsedLEDColorOff">GreenYellow</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_Relay5;1;;;-1;;;</Property>
+            <Property Name="TabIndex">21</Property>
+            <Property Name="SwitchValuesVTXml">&lt;Version&gt;2&lt;/Version&gt;&lt;Count&gt;2&lt;/Count&gt;&lt;RxValue&gt;0&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;0&lt;/TxValue&gt;&lt;Color&gt;GreenYellow&lt;/Color&gt;&lt;RxValue&gt;1&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;1&lt;/TxValue&gt;&lt;Color&gt;Red&lt;/Color&gt;</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.StaticTextControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="StaticTextControl7" Children="Controls" ControlName="Static Text 3">
+            <Property Name="Name">StaticTextControl7</Property>
+            <Property Name="Size">49, 15</Property>
+            <Property Name="Location">305, 50</Property>
+            <Property Name="Font">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="Text">Relay4</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.LEDControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="LEDControl5" ControlName="LED Control 2">
+            <Property Name="Name">LEDControl5</Property>
+            <Property Name="Size">23, 24</Property>
+            <Property Name="Location">360, 41</Property>
+            <Property Name="UsedLEDColorOff">GreenYellow</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_Relay4;1;;;-1;;;</Property>
+            <Property Name="TabIndex">19</Property>
+            <Property Name="SwitchValuesVTXml">&lt;Version&gt;2&lt;/Version&gt;&lt;Count&gt;2&lt;/Count&gt;&lt;RxValue&gt;0&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;0&lt;/TxValue&gt;&lt;Color&gt;GreenYellow&lt;/Color&gt;&lt;RxValue&gt;1&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;1&lt;/TxValue&gt;&lt;Color&gt;Red&lt;/Color&gt;</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.StaticTextControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="StaticTextControl6" Children="Controls" ControlName="Static Text 3">
+            <Property Name="Name">StaticTextControl6</Property>
+            <Property Name="Size">49, 15</Property>
+            <Property Name="Location">211, 50</Property>
+            <Property Name="Font">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="Text">Relay3</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.LEDControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="LEDControl4" ControlName="LED Control 2">
+            <Property Name="Name">LEDControl4</Property>
+            <Property Name="Size">23, 24</Property>
+            <Property Name="Location">266, 41</Property>
+            <Property Name="UsedLEDColorOff">GreenYellow</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_Relay3;1;;;-1;;;</Property>
+            <Property Name="TabIndex">17</Property>
+            <Property Name="SwitchValuesVTXml">&lt;Version&gt;2&lt;/Version&gt;&lt;Count&gt;2&lt;/Count&gt;&lt;RxValue&gt;0&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;0&lt;/TxValue&gt;&lt;Color&gt;GreenYellow&lt;/Color&gt;&lt;RxValue&gt;1&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;1&lt;/TxValue&gt;&lt;Color&gt;Red&lt;/Color&gt;</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.StaticTextControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="StaticTextControl5" Children="Controls" ControlName="Static Text 3">
+            <Property Name="Name">StaticTextControl5</Property>
+            <Property Name="Size">49, 15</Property>
+            <Property Name="Location">117, 50</Property>
+            <Property Name="Font">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="Text">Relay2</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.LEDControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="LEDControl3" ControlName="LED Control 2">
+            <Property Name="Name">LEDControl3</Property>
+            <Property Name="Size">23, 24</Property>
+            <Property Name="Location">172, 41</Property>
+            <Property Name="UsedLEDColorOff">GreenYellow</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_Relay2;1;;;-1;;;</Property>
+            <Property Name="TabIndex">15</Property>
+            <Property Name="SwitchValuesVTXml">&lt;Version&gt;2&lt;/Version&gt;&lt;Count&gt;2&lt;/Count&gt;&lt;RxValue&gt;0&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;0&lt;/TxValue&gt;&lt;Color&gt;GreenYellow&lt;/Color&gt;&lt;RxValue&gt;1&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;1&lt;/TxValue&gt;&lt;Color&gt;Red&lt;/Color&gt;</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.StaticTextControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="StaticTextControl12" Children="Controls" ControlName="Static Text 3">
+            <Property Name="Name">StaticTextControl12</Property>
+            <Property Name="Size">49, 15</Property>
+            <Property Name="Location">18, 50</Property>
+            <Property Name="Font">SimSun-ExtB, 10.5pt</Property>
+            <Property Name="Text">Relay1</Property>
+          </Object>
+          <Object Type="Vector.CANalyzer.Panels.Design.LEDControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="LEDControl2" ControlName="LED Control 2">
+            <Property Name="Name">LEDControl2</Property>
+            <Property Name="Size">23, 24</Property>
+            <Property Name="Location">73, 41</Property>
+            <Property Name="UsedLEDColorOff">GreenYellow</Property>
+            <Property Name="SymbolConfiguration">5;16;RS232;;;RS232_Relay1;1;;;-1;;;</Property>
+            <Property Name="TabIndex">10</Property>
+            <Property Name="SwitchValuesVTXml">&lt;Version&gt;2&lt;/Version&gt;&lt;Count&gt;2&lt;/Count&gt;&lt;RxValue&gt;0&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;0&lt;/TxValue&gt;&lt;Color&gt;GreenYellow&lt;/Color&gt;&lt;RxValue&gt;1&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;1&lt;/TxValue&gt;&lt;Color&gt;Red&lt;/Color&gt;</Property>
+          </Object>
+          <Property Name="Name">GroupBoxControl12</Property>
+          <Property Name="Size">711, 128</Property>
+          <Property Name="Location">7, 223</Property>
+          <Property Name="BackColor">White</Property>
+          <Property Name="Text">程控电源配置区</Property>
+          <Property Name="TabIndex">114</Property>
+        </Object>
+        <Property Name="Name">VectorTabPage2</Property>
+        <Property Name="Size">732, 361</Property>
+        <Property Name="Location">4, 24</Property>
+        <Property Name="Text">设备设置</Property>
+      </Object>
+      <Property Name="Name">VectorTabControl1</Property>
+      <Property Name="Size">740, 389</Property>
+      <Property Name="Location">3, 63</Property>
+      <Property Name="SymbolConfiguration">
+      </Property>
+      <Property Name="TabIndex">101</Property>
+    </Object>
+    <Object Type="Vector.CANalyzer.Panels.Design.StaticTextControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="StaticTextControl1" Children="Controls" ControlName="Static Text">
+      <Property Name="Name">StaticTextControl1</Property>
+      <Property Name="Size">477, 31</Property>
+      <Property Name="Location">55, 25</Property>
+      <Property Name="Font">SimSun-ExtB, 21.75pt, style=Bold</Property>
+      <Property Name="Text">Flash Boot Loader Test V2.2.1</Property>
+    </Object>
+    <Object Type="Vector.CANalyzer.Panels.Design.ClockControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.114.0, Culture=neutral, PublicKeyToken=null" Name="CNPClockControl29" ControlName="RunningTime">
+      <Property Name="Name">CNPClockControl29</Property>
+      <Property Name="Size">138, 41</Property>
+      <Property Name="Location">601, 25</Property>
+      <Property Name="BackColor">HighlightText</Property>
+      <Property Name="ColorOff">White</Property>
+      <Property Name="SymbolConfiguration">
+      </Property>
+    </Object>
+    <Property Name="Name">Panel</Property>
+    <Property Name="Size">749, 459</Property>
+    <Property Name="BackColor">WhiteSmoke</Property>
+    <Property Name="Panel">Panel</Property>
+  </Object>
+</Panel>

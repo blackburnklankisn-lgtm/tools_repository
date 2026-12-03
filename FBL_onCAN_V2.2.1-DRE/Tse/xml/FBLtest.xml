@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<testmodule title="Flash Test" version="1.0" editor="chenjinhong" date="2022-06-13">
+	<preparation>
+		<capltestfunction name="BeforeTest" title="DFRTC001路径准备及格式校验"/>
+	</preparation>
+
+	<testgroup title="OTA刷写流程">
+	<capltestcase name="Case_NormalFlash_OTA" title="OTA刷写流程" />
+	</testgroup>
+
+	<testgroup title="正向刷写">
+	<capltestcase name="Case_NormalFlash" title="正常刷写" />
+	<capltestcase name="Case_FlashInFactory" title="工厂模式内刷写" />
+	<capltestcase name="Case_FlashOutOfFactory" title="工厂模式外刷写" />
+	<capltestcase name="Case_FlashFail_ParaComfir" title="刷写失败参数确认" />
+	<capltestcase name="Case_FlashSucceed_ParaComfir" title="刷写成功参数确认" />
+	</testgroup>
+	
+	<testgroup title="刷写干扰_刷新失败复刷">
+	<capltestcase name="Case_ReflashAfterStopInFlash_71_01_FF_00" title="擦除后停止刷写还可以复刷" />
+	</testgroup>
+	
+	<testgroup title="刷写干扰_各级电压工况">
+	<capltestcase name="Case_FlashInNormalVol" title="9-16V电压下刷写" />
+	<capltestcase name="Case_FlashToLowVol" title="低于9V刷写" />
+	<capltestcase name="Case_FlashToHighVol" title="高于16V刷写" />
+	</testgroup>
+	
+	<testgroup title="刷写干扰_使用错误DLL/CRC测试">
+	<capltestcase name="Case_FlashWithErrorDLL" title="使用错误的安全算法dll进行刷写测试" />
+	<capltestcase name="Case_FlashWithErrorFlashCRC32" title="使用错误的FlashDriver CRC32值刷写测试" />
+	<capltestcase name="Case_FlashWithErrorAPPCRC32" title="APP/CAL CRC32值刷写测试" />
+	</testgroup>
+	
+	<testgroup title="正常刷写_数据保存测试">
+	<capltestcase name="Case_FlashSucceed_ECUinfoSave" title="刷写测试前后DID 0110信息一致测试" />
+	<capltestcase name="Case_FlashSucceed_DTCSave" title="刷写前后DTC信息一致测试" />
+	</testgroup>
+
+	<testgroup title="OBD诊断测试项目">
+	<capltestcase name="Case_OBDDiagService_Func" title="ECU不允许支持OBD诊断协议测试" />
+	</testgroup>
+
+
+	<testgroup title="刷写干扰_BIN文件破坏测试">
+	<capltestcase name="Case_ReflashWithBinFileTampered1" title="FlashDriver bin文件地址信息破坏测试" />
+	<capltestcase name="Case_ReflashWithBinFileTampered2" title="FlashDriver bin文件长度信息破坏测试" />
+	<capltestcase name="Case_ReflashWithBinFileTampered3" title="FlashDriver bin文件数据内容破坏测试" />
+	<capltestcase name="Case_ReflashWithBinFileTampered4" title="APP/CAL bin文件地址信息破坏测试" />
+	<capltestcase name="Case_ReflashWithBinFileTampered5" title="APP/CAL bin文件长度信息破坏测试" />
+	<capltestcase name="Case_ReflashWithBinFileTampered6" title="APP/CAL bin文件数据内容破坏测试" />
+	</testgroup>
+	
+	
+	<testgroup title="Boot下工作电流测试项">
+	<capltestcase name="Case_CompareCurrent" title="刷新失败后的工作电流不得大于刷新成功时的工作电流" />
+	</testgroup>
+
+	<testgroup title="36重传能力测试项">
+	<capltestcase name="Case_FlashWith36_3times" title="ECU连续收到2次36传输的错误数据、1次正确数据" />
+	<capltestcase name="Case_FlashWith36_4times" title="ECU连续收到4次36传输的正确数据" />
+	</testgroup>
+
+	<completion>
+		<capltestfunction name="OverTest" title="关闭电源"/>
+	</completion>
+</testmodule>

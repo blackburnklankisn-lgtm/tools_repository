@@ -1,0 +1,752 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html>
+  <head>
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    <title>Flash Test</title>
+    <style type="text/css">
+
+          
+          
+          
+          @media screen
+          {
+            body
+            {
+              background-color: rgb(255, 255, 255);
+              font-family:      arial, verdana, trebuchet, officina, sans-serif;
+            }
+          }
+
+          
+          @media print
+          {
+            
+            body
+            {
+              background-color: rgb(255, 255, 255);
+            }
+
+            
+            a
+            {
+              text-decoration: none;
+            }
+
+            
+
+            .HeadingTable, .SubHeadingTable, .GroupHeadingTable, .GroupEndTable
+            {
+              border-width: 2px;
+              border-style: solid;
+              border-color: rgb(150,150,150);
+            }
+
+            table.OverviewTable
+            {
+              border-collapse: collapse;
+            }
+
+            .DefaultCell, .DefineCell, .NumberCell
+            {
+              border-width: 1px;
+              border-style: solid;
+              border-color: rgb(150,150,150);
+            }
+          }
+
+          
+
+          table
+          {
+            margin-bottom:  10px;
+            vertical-align: top;
+          }
+
+          .HeadingTable
+          {
+            width:            100%;
+            text-align:       center;
+            margin-top:       15px;
+            margin-bottom:    30px;
+            margin-left:      auto;
+            margin-right:     auto;
+            background-color: rgb(220, 221, 222);
+          }
+
+          .SubHeadingTable
+          {
+            width:            100%;
+            text-align:       center;
+            margin-top:       15px;
+            margin-bottom:    25px;
+            background-color: rgb(220, 221, 222);
+          }
+
+          .GroupHeadingTable, .GroupEndTable
+          {
+            width:            100%;
+            text-align:       center;
+            margin-top:       15px;
+            padding-right:    20px;
+            background-color: rgb(220, 221, 222);
+          }
+
+          .CellNoColor
+          {
+            text-align: left;
+          }
+
+          td.DefineCell
+          {
+            background-color: rgb(179, 179, 179);
+            text-align:       left;
+          }
+
+          th.DefineCell
+          {
+            background-color: rgb(179, 179, 179);
+            text-align:       center;
+            font-weight:      bold;
+          }
+
+          .DefaultCell
+          {
+            background-color: rgb(229, 229, 229);
+            text-align:       left;
+          }
+
+          .NumberCell
+          {
+            background-color: rgb(229, 229, 229);
+            text-align:       center;
+            min-width:        50px;
+          }
+
+          
+
+          .Heading1
+          {
+            font-family: arial, sans-serif;
+            font-weight: bold;
+            font-size:   26px;
+          }
+
+          .Heading2
+          {
+            font-family: arial, sans-serif;
+            font-weight: bold;
+            font-size:   20px;
+          }
+
+          .Heading3
+          {
+            font-family:   arial, sans-serif;
+            font-weight:   bold;
+            font-size:     18px;
+            margin-bottom: 20px;
+            margin-top:    20px;
+          }
+
+          .Heading4
+          {
+            font-family:   arial, sans-serif;
+            font-weight:   bold;
+            font-size:     16px;
+            margin-top:    10px;
+            margin-bottom: 10px;
+          }
+
+          
+
+          img
+          {
+            margin-bottom: 20px;
+          }
+
+          
+          p
+          {
+            margin-bottom: 20px;
+          }
+
+          
+          .Indentation
+          {
+            margin-left: 20px;
+          }
+
+        </style>
+  </head>
+  <body>
+    <table class="HeadingTable" border="0" cellspacing="1" cellpadding="2">
+      <tr>
+        <td>
+          <big class="Heading1">
+                  Testmodule: Flash Test,
+                  Version 1.0</big>
+        </td>
+      </tr>
+    </table>
+    <table class="SubHeadingTable" cellspacing="1" cellpadding="2" border="0">
+      <tr>
+        <td>
+          <div class="Heading2">General Test Information</div>
+        </td>
+      </tr>
+    </table>
+    <div class="Indentation"></div>
+    <table class="SubHeadingTable" cellspacing="1" cellpadding="2" border="0">
+      <tr>
+        <td>
+          <div class="Heading2">Test Overview</div>
+        </td>
+      </tr>
+    </table>
+    <div class="Indentation">
+      <div class="Heading4">Test Structure</div>
+      <div class="Indentation">
+        <table class="OverviewTable" cellpadding="2" cellspacing="1" border="0">
+          <tr>
+            <td class="DefineCell" colspan="3">
+              <a href="#TestmodulePrep">Preparation of Test Module</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">
+              <b>1</b>
+            </td>
+            <td class="DefineCell">
+              <b></b>
+            </td>
+            <td class="DefineCell">
+              <b>
+                <a href="#i__63423664_23">正向刷写</a>
+              </b>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">1.1 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_28">正常刷写 (Case_NormalFlash)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">1.2 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_34">工厂模式内刷写 (Case_FlashInFactory)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">1.3 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_40">工厂模式外刷写 (Case_FlashOutOfFactory)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">1.4 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_46">刷写失败参数确认 (Case_FlashFail_ParaComfir)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">1.5 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_52">刷写成功参数确认 (Case_FlashSucceed_ParaComfir)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">
+              <b>2</b>
+            </td>
+            <td class="DefineCell">
+              <b></b>
+            </td>
+            <td class="DefineCell">
+              <b>
+                <a href="#i__63423664_59">刷写干扰_刷新失败复刷</a>
+              </b>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">2.1 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_64">擦除后停止刷写还可以复刷 (Case_ReflashAfterStopInFlash_71_01_FF_00)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">
+              <b>3</b>
+            </td>
+            <td class="DefineCell">
+              <b></b>
+            </td>
+            <td class="DefineCell">
+              <b>
+                <a href="#i__63423664_71">刷写干扰_各级电压工况</a>
+              </b>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">3.1 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_76">9-16V电压下刷写 (Case_FlashInNormalVol)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">3.2 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_82">低于9V刷写 (Case_FlashToLowVol)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">3.3 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_88">高于16V刷写 (Case_FlashToHighVol)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">
+              <b>4</b>
+            </td>
+            <td class="DefineCell">
+              <b></b>
+            </td>
+            <td class="DefineCell">
+              <b>
+                <a href="#i__63423664_95">刷写干扰_使用错误DLL/CRC测试</a>
+              </b>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">4.1 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_100">使用错误的安全算法dll进行刷写测试 (Case_FlashWithErrorDLL)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">4.2 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_106">使用错误的FlashDriver CRC32值刷写测试 (Case_FlashWithErrorFlashCRC32)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">4.3 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_112">APP/CAL CRC32值刷写测试 (Case_FlashWithErrorAPPCRC32)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">
+              <b>5</b>
+            </td>
+            <td class="DefineCell">
+              <b></b>
+            </td>
+            <td class="DefineCell">
+              <b>
+                <a href="#i__63423664_119">正常刷写_数据保存测试</a>
+              </b>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">5.1 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_124">刷写测试前后DID 0110信息一致测试 (Case_FlashSucceed_ECUinfoSave)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">5.2 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_130">刷写前后DTC信息一致测试 (Case_FlashSucceed_DTCSave)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">
+              <b>6</b>
+            </td>
+            <td class="DefineCell">
+              <b></b>
+            </td>
+            <td class="DefineCell">
+              <b>
+                <a href="#i__63423664_137">OBD诊断测试项目</a>
+              </b>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">6.1 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_142">ECU不允许支持OBD诊断协议测试 (Case_OBDDiagService_Func)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">
+              <b>7</b>
+            </td>
+            <td class="DefineCell">
+              <b></b>
+            </td>
+            <td class="DefineCell">
+              <b>
+                <a href="#i__63423664_149">刷写干扰_BIN文件破坏测试</a>
+              </b>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">7.1 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_154">FlashDriver bin文件地址信息破坏测试 (Case_ReflashWithBinFileTampered1)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">7.2 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_160">FlashDriver bin文件长度信息破坏测试 (Case_ReflashWithBinFileTampered2)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">7.3 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_166">FlashDriver bin文件数据内容破坏测试 (Case_ReflashWithBinFileTampered3)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">7.4 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_172">APP/CAL bin文件地址信息破坏测试 (Case_ReflashWithBinFileTampered4)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">7.5 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_178">APP/CAL bin文件长度信息破坏测试 (Case_ReflashWithBinFileTampered5)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">7.6 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_184">APP/CAL bin文件数据内容破坏测试 (Case_ReflashWithBinFileTampered6)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">
+              <b>8</b>
+            </td>
+            <td class="DefineCell">
+              <b></b>
+            </td>
+            <td class="DefineCell">
+              <b>
+                <a href="#i__63423664_191">Boot下工作电流测试项</a>
+              </b>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell">8.1 </td>
+            <td class="DefaultCell"></td>
+            <td class="DefaultCell">
+              <a href="#i__63423664_196">刷新失败后的工作电流不得大于刷新成功时的工作电流 (Case_OBDDiagService_Func)</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="DefineCell" colspan="3">
+              <a href="#TestmoduleCompl">Completion of Test Module</a>
+            </td>
+          </tr>
+        </table>
+      </div>
+    </div>
+    <table class="SubHeadingTable" cellspacing="1" cellpadding="2" border="0">
+      <tr>
+        <td>
+          <big class="Heading2">Test Module Information</big>
+        </td>
+      </tr>
+    </table>
+    <a name="TestmodulePrep">
+      <div class="Heading4">Preparation of Test Module:</div>
+    </a>
+    <div class="Indentation">
+      <p>
+        <b>CAPL Test Function BeforeTest: </b>路径准备</p>
+    </div>
+    <a name="TestmoduleCompl">
+      <div class="Heading4">Completion of Test Module:</div>
+    </a>
+    <div class="Indentation">
+      <p>
+        <b>CAPL Test Function OverTest: </b>关闭电源</p>
+    </div>
+    <table class="SubHeadingTable" cellspacing="1" cellpadding="2" border="0">
+      <tr>
+        <td>
+          <big class="Heading2">Test Case Details</big>
+        </td>
+      </tr>
+    </table>
+    <table class="GroupHeadingTable">
+      <tr>
+        <td>
+          <big class="Heading3">1<a name="i__63423664_23"> Test Group: 正向刷写</a>
+          </big>
+        </td>
+      </tr>
+    </table>
+    <p>
+      <big class="Heading3">1.1 <a name="i__63423664_28">CAPL Test Case : 正常刷写 (Case_NormalFlash)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <p>
+      <big class="Heading3">1.2 <a name="i__63423664_34">CAPL Test Case : 工厂模式内刷写 (Case_FlashInFactory)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <p>
+      <big class="Heading3">1.3 <a name="i__63423664_40">CAPL Test Case : 工厂模式外刷写 (Case_FlashOutOfFactory)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <p>
+      <big class="Heading3">1.4 <a name="i__63423664_46">CAPL Test Case : 刷写失败参数确认 (Case_FlashFail_ParaComfir)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <p>
+      <big class="Heading3">1.5 <a name="i__63423664_52">CAPL Test Case : 刷写成功参数确认 (Case_FlashSucceed_ParaComfir)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <table class="GroupEndTable">
+      <tr>
+        <td>End of Test Group 正向刷写</td>
+      </tr>
+    </table>
+    <table class="GroupHeadingTable">
+      <tr>
+        <td>
+          <big class="Heading3">2<a name="i__63423664_59"> Test Group: 刷写干扰_刷新失败复刷</a>
+          </big>
+        </td>
+      </tr>
+    </table>
+    <p>
+      <big class="Heading3">2.1 <a name="i__63423664_64">CAPL Test Case : 擦除后停止刷写还可以复刷 (Case_ReflashAfterStopInFlash_71_01_FF_00)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <table class="GroupEndTable">
+      <tr>
+        <td>End of Test Group 刷写干扰_刷新失败复刷</td>
+      </tr>
+    </table>
+    <table class="GroupHeadingTable">
+      <tr>
+        <td>
+          <big class="Heading3">3<a name="i__63423664_71"> Test Group: 刷写干扰_各级电压工况</a>
+          </big>
+        </td>
+      </tr>
+    </table>
+    <p>
+      <big class="Heading3">3.1 <a name="i__63423664_76">CAPL Test Case : 9-16V电压下刷写 (Case_FlashInNormalVol)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <p>
+      <big class="Heading3">3.2 <a name="i__63423664_82">CAPL Test Case : 低于9V刷写 (Case_FlashToLowVol)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <p>
+      <big class="Heading3">3.3 <a name="i__63423664_88">CAPL Test Case : 高于16V刷写 (Case_FlashToHighVol)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <table class="GroupEndTable">
+      <tr>
+        <td>End of Test Group 刷写干扰_各级电压工况</td>
+      </tr>
+    </table>
+    <table class="GroupHeadingTable">
+      <tr>
+        <td>
+          <big class="Heading3">4<a name="i__63423664_95"> Test Group: 刷写干扰_使用错误DLL/CRC测试</a>
+          </big>
+        </td>
+      </tr>
+    </table>
+    <p>
+      <big class="Heading3">4.1 <a name="i__63423664_100">CAPL Test Case : 使用错误的安全算法dll进行刷写测试 (Case_FlashWithErrorDLL)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <p>
+      <big class="Heading3">4.2 <a name="i__63423664_106">CAPL Test Case : 使用错误的FlashDriver CRC32值刷写测试 (Case_FlashWithErrorFlashCRC32)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <p>
+      <big class="Heading3">4.3 <a name="i__63423664_112">CAPL Test Case : APP/CAL CRC32值刷写测试 (Case_FlashWithErrorAPPCRC32)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <table class="GroupEndTable">
+      <tr>
+        <td>End of Test Group 刷写干扰_使用错误DLL/CRC测试</td>
+      </tr>
+    </table>
+    <table class="GroupHeadingTable">
+      <tr>
+        <td>
+          <big class="Heading3">5<a name="i__63423664_119"> Test Group: 正常刷写_数据保存测试</a>
+          </big>
+        </td>
+      </tr>
+    </table>
+    <p>
+      <big class="Heading3">5.1 <a name="i__63423664_124">CAPL Test Case : 刷写测试前后DID 0110信息一致测试 (Case_FlashSucceed_ECUinfoSave)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <p>
+      <big class="Heading3">5.2 <a name="i__63423664_130">CAPL Test Case : 刷写前后DTC信息一致测试 (Case_FlashSucceed_DTCSave)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <table class="GroupEndTable">
+      <tr>
+        <td>End of Test Group 正常刷写_数据保存测试</td>
+      </tr>
+    </table>
+    <table class="GroupHeadingTable">
+      <tr>
+        <td>
+          <big class="Heading3">6<a name="i__63423664_137"> Test Group: OBD诊断测试项目</a>
+          </big>
+        </td>
+      </tr>
+    </table>
+    <p>
+      <big class="Heading3">6.1 <a name="i__63423664_142">CAPL Test Case : ECU不允许支持OBD诊断协议测试 (Case_OBDDiagService_Func)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <table class="GroupEndTable">
+      <tr>
+        <td>End of Test Group OBD诊断测试项目</td>
+      </tr>
+    </table>
+    <table class="GroupHeadingTable">
+      <tr>
+        <td>
+          <big class="Heading3">7<a name="i__63423664_149"> Test Group: 刷写干扰_BIN文件破坏测试</a>
+          </big>
+        </td>
+      </tr>
+    </table>
+    <p>
+      <big class="Heading3">7.1 <a name="i__63423664_154">CAPL Test Case : FlashDriver bin文件地址信息破坏测试 (Case_ReflashWithBinFileTampered1)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <p>
+      <big class="Heading3">7.2 <a name="i__63423664_160">CAPL Test Case : FlashDriver bin文件长度信息破坏测试 (Case_ReflashWithBinFileTampered2)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <p>
+      <big class="Heading3">7.3 <a name="i__63423664_166">CAPL Test Case : FlashDriver bin文件数据内容破坏测试 (Case_ReflashWithBinFileTampered3)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <p>
+      <big class="Heading3">7.4 <a name="i__63423664_172">CAPL Test Case : APP/CAL bin文件地址信息破坏测试 (Case_ReflashWithBinFileTampered4)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <p>
+      <big class="Heading3">7.5 <a name="i__63423664_178">CAPL Test Case : APP/CAL bin文件长度信息破坏测试 (Case_ReflashWithBinFileTampered5)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <p>
+      <big class="Heading3">7.6 <a name="i__63423664_184">CAPL Test Case : APP/CAL bin文件数据内容破坏测试 (Case_ReflashWithBinFileTampered6)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <table class="GroupEndTable">
+      <tr>
+        <td>End of Test Group 刷写干扰_BIN文件破坏测试</td>
+      </tr>
+    </table>
+    <table class="GroupHeadingTable">
+      <tr>
+        <td>
+          <big class="Heading3">8<a name="i__63423664_191"> Test Group: Boot下工作电流测试项</a>
+          </big>
+        </td>
+      </tr>
+    </table>
+    <p>
+      <big class="Heading3">8.1 <a name="i__63423664_196">CAPL Test Case : 刷新失败后的工作电流不得大于刷新成功时的工作电流 (Case_OBDDiagService_Func)</a>
+      </big>
+      <br>
+      <div class="Indentation"></div>
+    </p>
+    <table class="GroupEndTable">
+      <tr>
+        <td>End of Test Group Boot下工作电流测试项</td>
+      </tr>
+    </table>
+    <table class="SubHeadingTable" cellspacing="1" cellpadding="2" border="0">
+      <tr>
+        <td>
+          <div class="Heading2">End of Testmodule</div>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

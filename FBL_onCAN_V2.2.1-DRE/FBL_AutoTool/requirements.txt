@@ -1,0 +1,2 @@
+pywin32>=305
+python-can>=4.2.0

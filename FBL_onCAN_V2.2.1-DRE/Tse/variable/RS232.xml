@@ -1,0 +1,29 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<systemvariables version="4">
+  <namespace name="" comment="" interface="">
+    <namespace name="RS232" comment="" interface="">
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="RS232_Power_Current_Check" comment="IT6722A的电流查询返回值A" bitcount="64" isSigned="true" encoding="65001" type="float" minValue="0" maxValue="3" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="bps" name="RS232_Power_Current_confirm" comment="IT6722A的电流查询" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" minValue="0" minValuePhys="0" maxValue="20" maxValuePhys="20" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="RS232_Power_Voltage" comment="IT6722A的电压" bitcount="64" isSigned="true" encoding="65001" type="float" startValue="12.1" minValue="0" maxValue="20" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="RS232_Power_Voltage_Check" comment="IT6722A的电压查询返回值" bitcount="64" isSigned="true" encoding="65001" type="float" minValue="0" maxValue="20" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="bps" name="RS232_Power_Voltage_confirm" comment="IT6722A的电压查询" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" minValue="0" minValuePhys="0" maxValue="20" maxValuePhys="20" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="RS232_Power_Voltage_ON_off" comment="IT6722A的上电下电" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" minValue="0" minValuePhys="0" maxValue="20" maxValuePhys="20" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="RS232_Power_Voltage_Set" comment="IT6722A的设置电压" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" minValue="0" minValuePhys="0" maxValue="20" maxValuePhys="20" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="bps" name="RS232_PowerBaudrate" comment="IT6722A的串口波特率" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="9600" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="com" name="RS232_PowerCOM" comment="IT6722A电源COM口" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="3" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="RS232_PowerInit" comment="电源连接 0为off，1为conect" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="RS232_Relay1" comment="继电器1" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="RS232_Relay2" comment="继电器2" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="RS232_Relay3" comment="继电器3" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="RS232_Relay4" comment="继电器4" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="RS232_Relay5" comment="继电器5" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="RS232_Relay6" comment="继电器6" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="RS232_Relay7" comment="继电器7" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="RS232_Relay8" comment="继电器8" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="RS232_RelayALL" comment="所有继电器吸合或断开，0为断开，1为吸合" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="bps" name="RS232_RelayBaudrate" comment="继电器串口波特率" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="9600" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="com" name="RS232_RelayCOM" comment="继电器串口" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="7" />
+      <variable anlyzLocal="2" readOnly="false" valueSequence="false" unit="" name="RS232_RelayInit" comment="继电器连接 0为off，1为conect" bitcount="32" isSigned="true" encoding="65001" type="int" startValue="0" />
+    </namespace>
+  </namespace>
+</systemvariables>
