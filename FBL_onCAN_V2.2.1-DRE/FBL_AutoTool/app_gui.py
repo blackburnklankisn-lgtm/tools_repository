@@ -6,6 +6,7 @@ under FBL_AutoTool/data/config.json.
 """
 from __future__ import annotations
 
+import ctypes
 import logging
 import os
 import queue
@@ -13,11 +14,17 @@ import threading
 import time
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, scrolledtext, ttk
+from tkinter import filedialog, messagebox, scrolledtext, simpledialog, ttk
 from typing import Any, Dict, List, Optional
 
 try:
-    from .canoe_fbl_driver import CanoeFblDriver
+    from .canoe_fbl_driver import (
+        CanoeComNotRegisteredError,
+        CanoeFblDriver,
+        CanoeMultiInstanceConflictError,
+        CanoeNotRunningError,
+        _same_cfg_path,
+    )
     from .config_store import (
         BUS_TYPE_MAP,
         FLASH_MODES,
@@ -25,11 +32,22 @@ try:
         ZCU_PROFILES,
         ConfigStore,
     )
-    from .gac_bin_parser import ValidationResult, validate_flash_files
+    from .gac_bin_parser import (
+        ValidationResult,
+        check_cross_1113_dev_requirement,
+        infer_zcu_from_files,
+        validate_flash_files,
+    )
     from .orchestrator import FblOrchestrator, RunResult
     from .zcu_uds_client import list_vector_channels
 except ImportError:
-    from canoe_fbl_driver import CanoeFblDriver
+    from canoe_fbl_driver import (
+        CanoeComNotRegisteredError,
+        CanoeFblDriver,
+        CanoeMultiInstanceConflictError,
+        CanoeNotRunningError,
+        _same_cfg_path,
+    )
     from config_store import (
         BUS_TYPE_MAP,
         FLASH_MODES,
@@ -37,7 +55,12 @@ except ImportError:
         ZCU_PROFILES,
         ConfigStore,
     )
-    from gac_bin_parser import ValidationResult, validate_flash_files
+    from gac_bin_parser import (
+        ValidationResult,
+        check_cross_1113_dev_requirement,
+        infer_zcu_from_files,
+        validate_flash_files,
+    )
     from orchestrator import FblOrchestrator, RunResult
     from zcu_uds_client import list_vector_channels
 
@@ -51,11 +74,11 @@ ESK_POLICY_OPTIONS = [
 class FblAutoToolApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title("ZCU FBL 一键刷写工具 v1.0（独立发布版）")
+        self.root.title("ZCU FBL 一键刷写工具 v1.1（独立发布版）")
 
         sw = self.root.winfo_screenwidth()
         sh = self.root.winfo_screenheight()
-        win_w = max(820, min(920, sw - 40))
+        win_w = max(840, min(940, sw - 40))
         win_h = max(540, min(600, sh - 80))
         pos_x = max(10, (sw - win_w) // 2)
         pos_y = max(10, min(32, (sh - win_h) // 4))
@@ -72,6 +95,8 @@ class FblAutoToolApp:
         self._latest_report_dir: str = ""
         self._channel_map: Dict[str, int] = {}
         self._esk_backups_cache: List[Dict[str, Any]] = []
+        self._inline_editor: Optional[ttk.Entry] = None
+        self._last_read_f195: str = ""
 
         self._setup_file_logger()
         self._setup_styles()
@@ -141,18 +166,18 @@ class FblAutoToolApp:
         self._build_settings_tab(self.tab_settings)
 
     def _build_flash_tab(self, parent: ttk.Frame) -> None:
-        # 1. Target ZCU selector + Active config summary pill
+        # 1. Target ZCU selector (Left=ZCUD, Right=ZCUP) + Active config summary pill
         top_row = ttk.Frame(parent)
         top_row.pack(fill=tk.X, pady=(0, 4))
         ttk.Label(top_row, text="目标：").pack(side=tk.LEFT)
         self.zcu_var = tk.StringVar(value="ZCUP")
         ttk.Radiobutton(
-            top_row, text="ZCUP / ZCUR (772/77A)",
-            variable=self.zcu_var, value="ZCUP", command=self._on_zcu_changed,
+            top_row, text="ZCUD / ZCUL 左域 (771/779)",
+            variable=self.zcu_var, value="ZCUD", command=self._on_zcu_changed,
         ).pack(side=tk.LEFT, padx=(2, 10))
         ttk.Radiobutton(
-            top_row, text="ZCUD / ZCUL (771/779)",
-            variable=self.zcu_var, value="ZCUD", command=self._on_zcu_changed,
+            top_row, text="ZCUP / ZCUR 右域 (772/77A)",
+            variable=self.zcu_var, value="ZCUP", command=self._on_zcu_changed,
         ).pack(side=tk.LEFT, padx=(0, 8))
 
         ttk.Button(
@@ -162,8 +187,8 @@ class FblAutoToolApp:
         self.summary_pill_lbl = ttk.Label(top_row, text="", style="Pill.TLabel")
         self.summary_pill_lbl.pack(side=tk.RIGHT, padx=(0, 6))
 
-        # 2. Compact File Picker (2 rows + 1-line anti-mistake status)
-        file_box = ttk.LabelFrame(parent, text="刷写文件（ZCUP / ZCUD 分槽自动记忆）", padding=(6, 4, 6, 4))
+        # 2. Compact File Picker (auto-detects ZCUD/ZCUP + warns on left/right mix)
+        file_box = ttk.LabelFrame(parent, text="刷写文件（选文件自动识别左/右域 ZCUD/ZCUP 并同步至 FBL）", padding=(6, 4, 6, 4))
         file_box.pack(fill=tk.X, pady=(0, 4))
 
         self.drv_path_var = tk.StringVar()
@@ -194,7 +219,7 @@ class FblAutoToolApp:
         self.val_banner_lbl = ttk.Label(file_box, text="", wraplength=860, justify=tk.LEFT)
         self.val_banner_lbl.pack(fill=tk.X, pady=(2, 0))
 
-        # 3. Flash Mode + Primary Actions (single compact row)
+        # 3. Flash Mode + Primary Actions + F195 Read Version Probe (single compact row)
         act = ttk.Frame(parent)
         act.pack(fill=tk.X, pady=(2, 4))
         ttk.Label(act, text="模式：").pack(side=tk.LEFT)
@@ -203,19 +228,25 @@ class FblAutoToolApp:
         self._mode_key_to_label = {k: v["label"] for k, v in FLASH_MODES.items()}
         mode_cb = ttk.Combobox(
             act, textvariable=self.flash_mode_var, values=list(self._mode_label_to_key.keys()),
-            width=36, state="readonly",
+            width=25, state="readonly",
         )
-        mode_cb.pack(side=tk.LEFT, padx=(0, 8))
+        mode_cb.pack(side=tk.LEFT, padx=(0, 6))
         mode_cb.bind("<<ComboboxSelected>>", lambda _e: self._save_ui_to_cfg())
 
-        self.btn_start = ttk.Button(act, text="▶ 开始一键升级", style="Accent.TButton", width=16, command=self._on_start_upgrade)
-        self.btn_start.pack(side=tk.LEFT, padx=(0, 5))
-        self.btn_stop = ttk.Button(act, text="■ 停止", width=7, command=self._on_stop, state=tk.DISABLED)
-        self.btn_stop.pack(side=tk.LEFT, padx=(0, 8))
+        self.btn_start = ttk.Button(act, text="▶ 开始一键升级", style="Accent.TButton", width=13, command=self._on_start_upgrade)
+        self.btn_start.pack(side=tk.LEFT, padx=(0, 4))
+        self.btn_stop = ttk.Button(act, text="■ 停止", width=6, command=self._on_stop, state=tk.DISABLED)
+        self.btn_stop.pack(side=tk.LEFT, padx=(0, 6))
 
-        self.btn_open_html = ttk.Button(act, text="HTML报告", width=9, command=self._open_latest_html, state=tk.DISABLED)
+        self.f195_var = tk.StringVar(value="")
+        self.f195_entry = ttk.Entry(act, textvariable=self.f195_var, width=19, state="readonly")
+        self.f195_entry.pack(side=tk.LEFT, padx=(0, 4))
+        self.btn_read_f195 = ttk.Button(act, text="读取版本号", width=9, command=self._on_read_f195)
+        self.btn_read_f195.pack(side=tk.LEFT, padx=(0, 4))
+
+        self.btn_open_html = ttk.Button(act, text="HTML报告", width=8, command=self._open_latest_html, state=tk.DISABLED)
         self.btn_open_html.pack(side=tk.RIGHT, padx=(4, 0))
-        ttk.Button(act, text="报告目录", width=9, command=self._open_report_dir).pack(side=tk.RIGHT)
+        ttk.Button(act, text="报告目录", width=8, command=self._open_report_dir).pack(side=tk.RIGHT)
 
         # 4. Compact Progress Row
         prog_hdr = ttk.Frame(parent)
@@ -251,28 +282,38 @@ class FblAutoToolApp:
         self.btn_read_esk.pack(side=tk.LEFT, padx=(0, 6))
         self.btn_write_esk = ttk.Button(bar, text="回写选中 ESK 到 ZCUR", command=self._on_write_selected_esk)
         self.btn_write_esk.pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Button(bar, text="刷新列表", width=9, command=self._refresh_esk_table).pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Button(bar, text="打开备份目录", command=self._open_esk_dir).pack(side=tk.RIGHT)
+        ttk.Button(bar, text="修改车号", width=9, command=self._on_edit_selected_vehicle_id).pack(side=tk.LEFT, padx=(0, 6))
+        ttk.Button(bar, text="刷新列表", width=8, command=self._refresh_esk_table).pack(side=tk.LEFT, padx=(0, 10))
+
+        ttk.Label(bar, text="默认车号：").pack(side=tk.LEFT)
+        self.default_veh_var = tk.StringVar(value="ZCUP")
+        veh_ent = ttk.Entry(bar, textvariable=self.default_veh_var, width=10)
+        veh_ent.pack(side=tk.LEFT, padx=(0, 6))
+        veh_ent.bind("<FocusOut>", lambda _e: self._save_ui_to_cfg())
+        veh_ent.bind("<Return>", lambda _e: self._save_ui_to_cfg())
+
+        ttk.Button(bar, text="备份目录", width=9, command=self._open_esk_dir).pack(side=tk.RIGHT)
 
         self.esk_status_lbl = ttk.Label(parent, text="", style="Sub.TLabel", wraplength=860, justify=tk.LEFT)
         self.esk_status_lbl.pack(fill=tk.X, pady=(0, 6))
 
         tbl_frame = ttk.Frame(parent)
         tbl_frame.pack(fill=tk.BOTH, expand=True)
-        cols = ("saved_at", "zcu", "f195", "esk_hex", "status", "note")
+        cols = ("saved_at", "vehicle_id", "f195", "esk_hex", "status", "note")
         self.esk_tree = ttk.Treeview(tbl_frame, columns=cols, show="headings")
         self.esk_tree.heading("saved_at", text="备份时间")
-        self.esk_tree.heading("zcu", text="ZCU")
+        self.esk_tree.heading("vehicle_id", text="车号 (双击可改)")
         self.esk_tree.heading("f195", text="F195 版本")
         self.esk_tree.heading("esk_hex", text="ESK (DID 0x0203, 16B HEX)")
         self.esk_tree.heading("status", text="状态")
         self.esk_tree.heading("note", text="备注")
         self.esk_tree.column("saved_at", width=130, stretch=False)
-        self.esk_tree.column("zcu", width=55, stretch=False, anchor=tk.CENTER)
+        self.esk_tree.column("vehicle_id", width=105, stretch=False, anchor=tk.CENTER)
         self.esk_tree.column("f195", width=145, stretch=False)
-        self.esk_tree.column("esk_hex", width=310, stretch=True)
+        self.esk_tree.column("esk_hex", width=290, stretch=True)
         self.esk_tree.column("status", width=65, stretch=False, anchor=tk.CENTER)
-        self.esk_tree.column("note", width=150, stretch=True)
+        self.esk_tree.column("note", width=135, stretch=True)
+        self.esk_tree.bind("<Double-1>", self._on_esk_tree_double_click)
 
         vsb = ttk.Scrollbar(tbl_frame, orient=tk.VERTICAL, command=self.esk_tree.yview)
         self.esk_tree.configure(yscrollcommand=vsb.set)
@@ -302,10 +343,17 @@ class FblAutoToolApp:
         r2.pack(fill=tk.X, pady=3)
         ttk.Label(r2, text="Vector 通道：", width=14).pack(side=tk.LEFT)
         self.channel_var = tk.StringVar()
-        self.channel_cb = ttk.Combobox(r2, textvariable=self.channel_var, width=34, state="readonly")
+        self.channel_cb = ttk.Combobox(r2, textvariable=self.channel_var, width=32, state="readonly")
         self.channel_cb.pack(side=tk.LEFT, padx=(0, 6))
         self.channel_cb.bind("<<ComboboxSelected>>", lambda _e: self._on_settings_changed())
-        ttk.Button(r2, text="刷新通道", width=9, command=self._refresh_channels).pack(side=tk.LEFT)
+        ttk.Button(r2, text="刷新通道", width=9, command=self._refresh_channels).pack(side=tk.LEFT, padx=(0, 10))
+        self.auto_sync_ch_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(
+            r2,
+            text="刷写时自动同步此通道到 CANoe (CAN 1)",
+            variable=self.auto_sync_ch_var,
+            command=self._on_settings_changed,
+        ).pack(side=tk.LEFT)
 
         r3 = ttk.Frame(hw_box)
         r3.pack(fill=tk.X, pady=3)
@@ -383,9 +431,11 @@ class FblAutoToolApp:
         self.data_br_var.set(str(self.cfg.get("data_bitrate", 5000000)))
         self.cfg_path_var.set(self.cfg.get("canoe_cfg_path", ""))
         self.filter_stmin_var.set(bool(self.cfg.get("filter_stmin_fail", True)))
+        self.auto_sync_ch_var.set(bool(self.cfg.get("auto_sync_canoe_channel", True)))
+        self.default_veh_var.set(str(self.cfg.get("default_vehicle_id") or "ZCUP"))
 
-        mode_key = self.cfg.get("flash_mode", "ota_x1")
-        self.flash_mode_var.set(self._mode_key_to_label.get(mode_key, self._mode_key_to_label["ota_x1"]))
+        mode_key = self.cfg.get("flash_mode", "normal_x2")
+        self.flash_mode_var.set(self._mode_key_to_label.get(mode_key, self._mode_key_to_label["normal_x2"]))
 
         esk_key = self.cfg.get("esk_policy", "force")
         self.esk_policy_var.set(self._esk_key_to_label.get(esk_key, self._esk_key_to_label["force"]))
@@ -408,7 +458,9 @@ class FblAutoToolApp:
         self.cfg["data_bitrate"] = int(self.data_br_var.get() or 5000000)
         self.cfg["canoe_cfg_path"] = self.cfg_path_var.get().strip()
         self.cfg["filter_stmin_fail"] = bool(self.filter_stmin_var.get())
-        self.cfg["flash_mode"] = self._mode_label_to_key.get(self.flash_mode_var.get(), "ota_x1")
+        self.cfg["auto_sync_canoe_channel"] = bool(self.auto_sync_ch_var.get())
+        self.cfg["default_vehicle_id"] = (self.default_veh_var.get() or "").strip() or "ZCUP"
+        self.cfg["flash_mode"] = self._mode_label_to_key.get(self.flash_mode_var.get(), "normal_x2")
         self.cfg["esk_policy"] = self._esk_label_to_key.get(self.esk_policy_var.get(), "force")
 
         ch_label = self.channel_var.get()
@@ -491,6 +543,7 @@ class FblAutoToolApp:
         self._update_summary_pill()
 
     def _refresh_esk_table(self) -> None:
+        self._destroy_inline_editor()
         self._esk_backups_cache = self.store.list_esk_backups(limit=50)
         for item in self.esk_tree.get_children():
             self.esk_tree.delete(item)
@@ -500,7 +553,7 @@ class FblAutoToolApp:
                 "", tk.END, iid=str(idx),
                 values=(
                     b.get("saved_at", ""),
-                    b.get("zcu_type", "ZCUP"),
+                    b.get("vehicle_id") or b.get("zcu_type", "ZCUP"),
                     b.get("supplier_sw_version", ""),
                     b.get("esk_hex", ""),
                     status,
@@ -509,6 +562,82 @@ class FblAutoToolApp:
             )
         if self._esk_backups_cache:
             self.esk_tree.selection_set("0")
+
+    def _destroy_inline_editor(self) -> None:
+        if self._inline_editor is not None:
+            try:
+                self._inline_editor.destroy()
+            except Exception:
+                pass
+            self._inline_editor = None
+
+    def _on_esk_tree_double_click(self, event: Any) -> None:
+        """Allows double-clicking the '车号' column (#2) to edit vehicle_id in place."""
+        region = self.esk_tree.identify("region", event.x, event.y)
+        if region != "cell":
+            return
+        col = self.esk_tree.identify_column(event.x)
+        row_id = self.esk_tree.identify_row(event.y)
+        if not row_id or col != "#2":
+            return
+        bbox = self.esk_tree.bbox(row_id, col)
+        if not bbox:
+            return
+        self._destroy_inline_editor()
+        idx = int(row_id)
+        item = self._esk_backups_cache[idx]
+        cur_val = str(item.get("vehicle_id") or item.get("zcu_type") or "ZCUP")
+
+        x, y, w, h = bbox
+        ent = ttk.Entry(self.esk_tree)
+        ent.insert(0, cur_val)
+        ent.select_range(0, tk.END)
+        ent.place(x=x, y=y, width=w, height=h)
+        ent.focus_set()
+        self._inline_editor = ent
+
+        def _commit(_ev: Any = None) -> None:
+            if self._inline_editor is not ent:
+                return
+            new_val = ent.get().strip()
+            self._destroy_inline_editor()
+            try:
+                saved_val = self.store.update_esk_backup_vehicle_id(item["file_path"], new_val)
+                item["vehicle_id"] = saved_val
+                vals = list(self.esk_tree.item(row_id, "values"))
+                vals[1] = saved_val
+                self.esk_tree.item(row_id, values=vals)
+                self._append_log(f"[ESK] 已更新备份车号: {item['file_name']} -> {saved_val}")
+            except Exception as exc:
+                messagebox.showerror("保存车号失败", str(exc), parent=self.root)
+
+        ent.bind("<Return>", _commit)
+        ent.bind("<FocusOut>", _commit)
+        ent.bind("<Escape>", lambda _ev: self._destroy_inline_editor())
+
+    def _on_edit_selected_vehicle_id(self) -> None:
+        sel = self.esk_tree.selection()
+        if not sel:
+            messagebox.showinfo("提示", "请先在下方列表选中一条 ESK 备份记录。", parent=self.root)
+            return
+        idx = int(sel[0])
+        item = self._esk_backups_cache[idx]
+        cur_val = str(item.get("vehicle_id") or item.get("zcu_type") or "ZCUP")
+        new_val = simpledialog.askstring(
+            "修改车号",
+            "请输入该条 ESK 备份对应的车号（例如 PVL027，留空恢复默认 ZCUP）：",
+            initialvalue=cur_val,
+            parent=self.root,
+        )
+        if new_val is None:
+            return
+        try:
+            saved_val = self.store.update_esk_backup_vehicle_id(item["file_path"], new_val)
+            self._refresh_esk_table()
+            self.esk_tree.selection_set(str(idx))
+            self._append_log(f"[ESK] 已更新备份车号: {item['file_name']} -> {saved_val}")
+        except Exception as exc:
+            messagebox.showerror("保存车号失败", str(exc), parent=self.root)
 
     # ── File Selection & Live Anti-Mistake Validation ────────────────────
 
@@ -532,27 +661,35 @@ class FblAutoToolApp:
 
     def _browse_drv(self) -> None:
         p = filedialog.askopenfilename(
-            title="选择 FlashDriver 文件 (.bin)",
+            title="选择 FlashDriver 文件（已过滤仅显示 Driver 文件）",
             initialdir=self._initial_dir_for(self.drv_path_var.get()),
-            filetypes=[("BIN Flash File", "*.bin"), ("All Files", "*.*")],
+            filetypes=[
+                ("FlashDriver 文件 (*.bin)", "*FlashDrv*.bin;*Driver*.bin;*Drv*.bin"),
+                ("全部 BIN 文件 (*.bin)", "*.bin"),
+                ("All Files", "*.*"),
+            ],
         )
         if p:
             p = os.path.normpath(p)
             self.drv_path_var.set(p)
             self.cfg["last_browse_dir"] = os.path.dirname(p)
-            self._on_file_path_edited()
+            self._on_file_path_edited(from_picker=True)
 
     def _browse_app(self) -> None:
         p = filedialog.askopenfilename(
-            title="选择 Application 刷写文件 (.bin)",
+            title="选择 Application 刷写文件（已过滤仅显示 APP 文件）",
             initialdir=self._initial_dir_for(self.app_path_var.get()),
-            filetypes=[("BIN Flash File", "*.bin"), ("All Files", "*.*")],
+            filetypes=[
+                ("Application 文件 (*.bin)", "*AY5T*.bin;*APP*.bin;*App*.bin"),
+                ("全部 BIN 文件 (*.bin)", "*.bin"),
+                ("All Files", "*.*"),
+            ],
         )
         if p:
             p = os.path.normpath(p)
             self.app_path_var.set(p)
             self.cfg["last_browse_dir"] = os.path.dirname(p)
-            self._on_file_path_edited()
+            self._on_file_path_edited(from_picker=True)
 
     def _browse_dll(self) -> None:
         p = filedialog.askopenfilename(
@@ -562,9 +699,29 @@ class FblAutoToolApp:
         )
         if p:
             self.dll_path_var.set(os.path.normpath(p))
-            self._on_file_path_edited()
+            self._on_file_path_edited(from_picker=False)
 
-    def _on_file_path_edited(self) -> None:
+    def _on_file_path_edited(self, from_picker: bool = False) -> None:
+        """Auto-detects ZCUD/ZCUP from selected files and warns immediately if left/right mixed."""
+        drv = self.drv_path_var.get().strip()
+        app = self.app_path_var.get().strip()
+        inf = infer_zcu_from_files(drv, app)
+        if inf.conflict:
+            if from_picker:
+                messagebox.showwarning("左右域文件混选提醒", inf.conflict_message, parent=self.root)
+        elif inf.inferred_zcu and inf.inferred_zcu != self.zcu_var.get():
+            new_zcu = inf.inferred_zcu
+            prof = ZCU_PROFILES[new_zcu]
+            self.zcu_var.set(new_zcu)
+            # Keep the newly selected file paths and ensure dll is valid for the new ZCU slot
+            if not self.dll_path_var.get().strip():
+                self.dll_path_var.set(self.cfg.get("slots", {}).get(new_zcu, {}).get("security_dll", ""))
+            self._update_zcu_dependent_ui()
+            self._append_log(
+                f"[自动识别] 已根据所选文件自动切换目标为 {new_zcu} "
+                f"(Req=0x{prof['request_id']:03X}, Resp=0x{prof['response_id']:03X})，刷写时将同步至 FBL 面板。"
+            )
+
         self._save_ui_to_cfg()
         self._revalidate_files()
         self._scroll_entries_end()
@@ -651,6 +808,15 @@ class FblAutoToolApp:
                     prompt_msg, holder, done_evt = args
                     holder["ok"] = messagebox.askyesno("请确认", prompt_msg, parent=self.root)
                     done_evt.set()
+                elif kind == "dev_warn_prompt":
+                    prompt_msg, holder, done_evt = args
+                    holder["ok"] = messagebox.askyesno(
+                        "跨 2026-11-13 版本必须使用 dev 包告警",
+                        prompt_msg,
+                        icon="warning",
+                        parent=self.root,
+                    )
+                    done_evt.set()
                 elif kind == "mode_warn_prompt":
                     prompt_msg, holder, done_evt = args
                     holder["choice"] = messagebox.askyesnocancel(
@@ -666,6 +832,10 @@ class FblAutoToolApp:
                         self.flash_mode_var.set(self._mode_key_to_label[new_mode_key])
                         self.cfg["flash_mode"] = new_mode_key
                         self.store.save(self.cfg)
+                elif kind == "com_not_registered":
+                    self._offer_com_register_fix(args[0], args[1])
+                elif kind == "f195_read_done":
+                    self._on_read_f195_finished(args[0])
                 elif kind == "upgrade_done":
                     self._on_upgrade_finished(args[0])
                 elif kind == "esk_read_done":
@@ -680,7 +850,32 @@ class FblAutoToolApp:
         self._running = busy
         self.btn_start.config(state=tk.DISABLED if busy else tk.NORMAL)
         self.btn_stop.config(state=tk.NORMAL if busy else tk.DISABLED)
+        self.btn_read_f195.config(state=tk.DISABLED if busy else tk.NORMAL)
         self._update_zcu_dependent_ui()
+
+    def _offer_com_register_fix(self, err_msg: str, reg_exe: str) -> None:
+        if reg_exe and os.path.isfile(reg_exe):
+            ok = messagebox.askyesno(
+                "CANoe COM 未注册 — 一键修复",
+                f"{err_msg}\n\n"
+                "是否立即以管理员权限运行上述 RegisterComponents.exe 完成 CANoe COM 注册？\n"
+                "（建议先手动关闭正在运行的 CANoe，注册完成后再重新打开 CANoe）",
+                icon="warning",
+                parent=self.root,
+            )
+            if ok:
+                try:
+                    rc = ctypes.windll.shell32.ShellExecuteW(
+                        None, "runas", reg_exe, "", os.path.dirname(reg_exe), 1
+                    )
+                    if rc > 32:
+                        self._append_log(f"[COM修复] 已请求管理员运行 {reg_exe}，完成后请重启 CANoe 并点「检测 CANoe」。")
+                    else:
+                        messagebox.showerror("启动失败", f"无法提权启动 RegisterComponents.exe (返回码 {rc})，请手工右键以管理员身份运行：\n{reg_exe}", parent=self.root)
+                except Exception as exc:
+                    messagebox.showerror("启动失败", str(exc), parent=self.root)
+        else:
+            messagebox.showerror("CANoe COM 未注册 (0x800401F3)", err_msg, parent=self.root)
 
     # ── Actions ──────────────────────────────────────────────────────────
 
@@ -693,19 +888,75 @@ class FblAutoToolApp:
             pythoncom.CoInitialize()
             try:
                 drv = CanoeFblDriver(log_cb=lambda m: self._enqueue("log", m))
-                st = drv.connect(cfg_path=None, retries=1)
-                loaded = os.path.basename(st["cfg_path"]) if st["cfg_path"] else "无工程"
-                txt = f"CANoe 已连接 ({loaded} | {'运行中' if st['running'] else '已停止'})"
-                self._enqueue("canoe_status", txt, "#0B6E4F")
-                if cfg_path and st["cfg_path"] and os.path.abspath(cfg_path).lower() != os.path.abspath(st["cfg_path"]).lower():
-                    self._enqueue("log", f"[提示] CANoe 当前加载的是 {st['cfg_path']}，刷写时将自动切换至 {cfg_path}")
+                # Passive check: allow_launch=False so it NEVER spawns a new CANoe process
+                st = drv.connect(cfg_path=None, retries=1, allow_launch=False)
+                cur_cfg = st["cfg_path"]
+                loaded = os.path.basename(cur_cfg) if cur_cfg else "无工程"
+                proc_cnt = int(st.get("process_count", 1))
+                is_mismatch = bool(cfg_path and cur_cfg and not _same_cfg_path(cfg_path, cur_cfg))
+                if is_mismatch and proc_cnt >= 2:
+                    txt = f"CANoe 多开冲突 (COM连到 {loaded}，共{proc_cnt}个进程)"
+                    self._enqueue("canoe_status", txt, "#B00020")
+                    self._enqueue(
+                        "log",
+                        f"[告警] 检测到同时打开了 {proc_cnt} 个 CANoe，COM 默认绑定到最早启动的 {loaded}；"
+                        f"如需多开，请先启动 {os.path.basename(cfg_path)} 作为第一个 CANoe，再开其他仿真工程。",
+                    )
+                elif is_mismatch:
+                    txt = f"CANoe 已连到其他工程 ({loaded})"
+                    self._enqueue("canoe_status", txt, "#B26A00")
+                    self._enqueue("log", f"[提示] CANoe 当前加载的是 {cur_cfg}，并非目标 {cfg_path}（开始刷写前会弹窗确认）。")
+                else:
+                    txt = f"CANoe 已连接 ({loaded} | {'运行中' if st['running'] else '已停止'})"
+                    self._enqueue("canoe_status", txt, "#0B6E4F")
+            except CanoeComNotRegisteredError as exc:
+                self._enqueue("canoe_status", "CANoe COM 未注册 (0x800401F3)", "#B00020")
+                self._enqueue("log", f"[错误] {exc}")
+                self._enqueue("com_not_registered", str(exc), exc.register_exe)
+            except CanoeNotRunningError as exc:
+                self._enqueue("canoe_status", "CANoe 未运行（请先打开 CANoe 16）", "#B26A00")
+                self._enqueue("log", f"[提示] {exc}")
             except Exception as exc:
-                self._enqueue("canoe_status", "CANoe 未连接（请先手动打开 CANoe 16）", "#B00020")
+                self._enqueue("canoe_status", "CANoe 连接失败", "#B00020")
                 self._enqueue("log", f"[告警] {exc}")
             finally:
                 pythoncom.CoUninitialize()
 
         threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_read_f195(self) -> None:
+        """Reads DID 0xF195 via Vector channel to verify wiring/channel & preview cross-11.13 warning."""
+        if self._running:
+            return
+        self._save_ui_to_cfg()
+        self._set_busy(True)
+        self.f195_var.set("读取中...")
+        cfg_copy = dict(self.cfg)
+
+        def _worker() -> None:
+            orch = FblOrchestrator(self.store, log_cb=lambda m: self._enqueue("log", m))
+            out = orch.standalone_read_f195(cfg_copy)
+            self._enqueue("f195_read_done", out)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_read_f195_finished(self, out: Dict[str, Any]) -> None:
+        self._set_busy(False)
+        if out.get("ok"):
+            f195 = out.get("f195") or "(空)"
+            self._last_read_f195 = f195
+            self.f195_var.set(f195)
+            # Immediate cross-11.13 dev check against currently selected files
+            val = self._revalidate_files()
+            dev_warn = check_cross_1113_dev_requirement(f195, val.flash_driver_info, val.app_info)
+            if dev_warn:
+                self._append_log("[版本探测][告警] 检测到当前 ECU 与所选刷写包跨越 2026-11-13 且非 dev 包！")
+                messagebox.showwarning("跨 2026-11-13 版本提醒", dev_warn, parent=self.root)
+        else:
+            self.f195_var.set("读取失败")
+            err = out.get("error", "未知错误")
+            self._append_log(f"[版本探测][失败] {err}")
+            messagebox.showerror("读取 F195 版本号失败", f"未能读取到 ECU 版本号（请检查供电、接线、通道及 ZCUD/ZCUP 目标）：\n\n{err}", parent=self.root)
 
     def _on_start_upgrade(self) -> None:
         if self._running:
@@ -750,6 +1001,13 @@ class FblAutoToolApp:
             done.wait()
             return holder["ok"]
 
+        def _dev_warn_bridge(msg: str) -> bool:
+            holder: Dict[str, bool] = {"ok": False}
+            done = threading.Event()
+            self._enqueue("dev_warn_prompt", msg, holder, done)
+            done.wait()
+            return holder["ok"]
+
         def _mode_warn_bridge(msg: str) -> Optional[bool]:
             holder: Dict[str, Optional[bool]] = {"choice": None}
             done = threading.Event()
@@ -764,8 +1022,10 @@ class FblAutoToolApp:
                 stage_cb=lambda c, d: self._enqueue("stage", c, d),
                 progress_cb=lambda p, t: self._enqueue("progress", p, t),
                 esk_confirm_cb=_confirm_bridge,
+                dev_warning_cb=_dev_warn_bridge,
                 mode_warning_cb=_mode_warn_bridge,
                 mode_switched_cb=lambda mk: self._enqueue("mode_switched", mk),
+                canoe_switch_confirm_cb=_confirm_bridge,
             )
             result = orch.run_upgrade(cfg_copy, cancel_event=self._cancel_event)
             self._enqueue("upgrade_done", result)
@@ -786,6 +1046,8 @@ class FblAutoToolApp:
         if res.success:
             pre_f195 = (res.pre_probe.supplier_sw_version if res.pre_probe else "") or "未知"
             post_f195 = (res.post_probe.supplier_sw_version if res.post_probe else "") or "未知"
+            if res.post_probe and res.post_probe.supplier_sw_version:
+                self.f195_var.set(res.post_probe.supplier_sw_version)
             pre_cnt = f"{res.pre_probe.flash_count_actual}/{res.pre_probe.flash_count_attempt}" if res.pre_probe else "未知"
             post_cnt = f"{res.post_probe.flash_count_actual}/{res.post_probe.flash_count_attempt}" if res.post_probe else "未知"
             self._append_log("========================================")
@@ -813,11 +1075,14 @@ class FblAutoToolApp:
             if res.esk_backup_path:
                 self._append_log(f"  [保护提示] 刷前 ESK 已安全保存在：{res.esk_backup_path}")
             self._append_log("========================================")
-            messagebox.showerror(
-                "升级未完成",
-                f"{res.message}\n\n详情：\n{res.error_detail or '请查看运行日志'}",
-                parent=self.root,
-            )
+            if res.register_exe or "0x800401F3" in res.message:
+                self._offer_com_register_fix(res.error_detail or res.message, res.register_exe)
+            else:
+                messagebox.showerror(
+                    "升级未完成",
+                    f"{res.message}\n\n详情：\n{res.error_detail or '请查看运行日志'}",
+                    parent=self.root,
+                )
 
     def _on_stop(self) -> None:
         if not self._running:

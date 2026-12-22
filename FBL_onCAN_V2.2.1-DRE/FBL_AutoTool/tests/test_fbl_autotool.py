@@ -7,6 +7,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from unittest.mock import MagicMock, patch
+
 import pytest
 
 TOOL_DIR = Path(__file__).resolve().parent.parent
@@ -14,14 +16,24 @@ FBL_DIR = TOOL_DIR.parent
 if str(TOOL_DIR) not in sys.path:
     sys.path.insert(0, str(TOOL_DIR))
 
+import canoe_fbl_driver  # noqa: E402
+from canoe_fbl_driver import (  # noqa: E402
+    CanoeComNotRegisteredError,
+    CanoeFblDriver,
+    CanoeMultiInstanceConflictError,
+)
 from config_store import (  # noqa: E402
     FLASH_MODES,
     ConfigStore,
     evaluate_f195_version_date,
+    is_crossing_1113,
     is_esk_blank,
     is_recommended_cross_1113_mode,
 )
 from gac_bin_parser import (  # noqa: E402
+    BinFileInfo,
+    check_cross_1113_dev_requirement,
+    infer_zcu_from_files,
     parse_app_bin,
     parse_flash_driver_bin,
     validate_flash_files,
@@ -63,22 +75,31 @@ def test_f195_version_date_cutoff():
 
 
 def test_config_store_persistence_and_esk_backup(tmp_path: Path):
-    store = ConfigStore(config_path=tmp_path / "cfg.json", backup_dir=tmp_path / "esks")
+    store = ConfigStore(config_path=tmp_path / "cfg.json", backup_dir=tmp_path / "esks", project_dir=FBL_DIR)
     cfg = store.load()
     assert cfg["bus_type"] == "CANFD"
     assert cfg["zcu_type"] == "ZCUP"
-    assert cfg["flash_mode"] == "ota_x1"
+    assert cfg["flash_mode"] == "normal_x2"
     assert cfg["esk_policy"] == "force"
+    assert cfg["auto_sync_canoe_channel"] is True
+    assert "ota_x1" not in FLASH_MODES
     assert "ota_x2" not in FLASH_MODES
-    assert is_recommended_cross_1113_mode("ota_x1") is True
+    assert list(FLASH_MODES.keys()) == ["normal_x2", "normal_x1"]
     assert is_recommended_cross_1113_mode("normal_x2") is True
     assert is_recommended_cross_1113_mode("normal_x1") is False
 
-    # Legacy config with removed ota_x2 / auto esk_policy migrates cleanly
-    (tmp_path / "cfg.json").write_text('{"flash_mode": "ota_x2", "esk_policy": "auto"}', encoding="utf-8")
+    # Legacy config with removed ota_x1 / auto esk_policy & stale PC paths heals cleanly
+    (tmp_path / "cfg.json").write_text(
+        '{"flash_mode": "ota_x1", "esk_policy": "auto", '
+        '"canoe_cfg_path": "Z:\\\\nonexistent\\\\FBL_test_ver100_v16.cfg", '
+        '"slots": {"ZCUD": {"security_dll": "Z:\\\\nonexistent\\\\SA.dll"}}}',
+        encoding="utf-8",
+    )
     migrated = store.load()
-    assert migrated["flash_mode"] == "ota_x1"
+    assert migrated["flash_mode"] == "normal_x2"
     assert migrated["esk_policy"] == "force"
+    assert migrated["canoe_cfg_path"] == str(REAL_CFG)
+    assert migrated["slots"]["ZCUD"]["security_dll"] == str(REAL_DLL)
 
     cfg["zcu_type"] = "ZCUD"
     cfg["bus_type"] = "CANFD_DLC8"
@@ -100,7 +121,14 @@ def test_config_store_persistence_and_esk_backup(tmp_path: Path):
     assert bp.is_file()
     items = store.list_esk_backups()
     assert len(items) == 1
+    assert items[0]["vehicle_id"] == "ZCUP"
     assert items[0]["is_blank"] is False
+
+    # User edits vehicle_id (车号) to PVL027 and persists to JSON
+    updated_veh = store.update_esk_backup_vehicle_id(items[0]["file_path"], "PVL027")
+    assert updated_veh == "PVL027"
+    assert store.list_esk_backups()[0]["vehicle_id"] == "PVL027"
+
     assert is_esk_blank("00 " * 16) is True
     assert is_esk_blank("FF " * 16) is True
     assert is_esk_blank("00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF") is True
@@ -128,9 +156,37 @@ def test_real_bin_parsing_and_three_layer_validation(tmp_path: Path):
     ai_p = parse_app_bin(zcup_app)
     assert ai_p.part_number == "8047005CVN0400" and ai_p.detected_zcu_by_header == "ZCUP"
     assert ai_p.crc32 == 0x494BC1FB
+    assert ai_p.supplier_sw_version == "AY5_PT1-2_03_261127R"
+    assert ai_p.is_dev_package is True
 
     ai_d = parse_app_bin(zcud_app)
     assert ai_d.part_number == "8047004CVN0400" and ai_d.detected_zcu_by_header == "ZCUD"
+    assert ai_d.supplier_sw_version == "AY5_PT1-2_03_261127L"
+
+    # Auto-detect ZCUD/ZCUP from files + detect left/right mix-up
+    inf_d = infer_zcu_from_files(zcud_drv, zcud_app)
+    assert inf_d.conflict is False and inf_d.inferred_zcu == "ZCUD"
+    inf_mix = infer_zcu_from_files(zcud_drv, zcup_app)
+    assert inf_mix.conflict is True and "左右域混选" in inf_mix.conflict_message
+    v_mix = validate_flash_files(
+        zcu_type="ZCUD",
+        flash_driver_path=zcud_drv,
+        app_path=zcup_app,
+        security_dll_path=str(REAL_DLL),
+    )
+    assert v_mix.ok_to_proceed is False
+    assert any("左右域混选阻断" in e for e in v_mix.hard_errors)
+
+    # Bidirectional 2026-11-13 crossing dev-package warnings (10.29 -> 11.27 and 11.27 -> 10.29)
+    drv_rel = parse_flash_driver_bin(zcup_drv_rel)
+    app_rel = parse_app_bin(zcup_app_rel)
+    assert app_rel.is_dev_package is False
+    # 10.29 -> 11.27 with non-dev triggers warning; with dev passes
+    warn_up = check_cross_1113_dev_requirement("AY5_PT1-1_08_261029R", drv_rel, app_rel)
+    assert warn_up is not None and "2026-11-13" in warn_up and "带 dev" in warn_up
+    assert check_cross_1113_dev_requirement("AY5_PT1-1_08_261029R", di_p, ai_p) is None
+    # Same side of 11.13 (11.27 -> 11.27) with non-dev does NOT trigger cross-11.13 warning
+    assert check_cross_1113_dev_requirement("AY5_PT1-2_03_261127R", drv_rel, app_rel) is None
 
     # 2. Clean ZCUP dev pass (no hard errors, no soft warnings)
     v_ok = validate_flash_files(
@@ -223,3 +279,63 @@ def test_real_report_xml_parsing_and_stmin_filtering():
     assert r_fail.effective_passed is False
     assert len(r_fail.real_failures) >= 1
     assert any("7F 27 35" in f.nrc_hint or "密钥" in f.nrc_hint or "DLL" in f.nrc_hint for f in r_fail.real_failures)
+
+
+def test_bidirectional_cross_1113_downgrade_requires_dev():
+    assert is_crossing_1113(261029, 261127) is True
+    assert is_crossing_1113(261127, 261029) is True
+    assert is_crossing_1113(261113, 261127) is False
+    assert is_crossing_1113(261020, 261112) is False
+
+    # Downgrade 11.27 -> 10.29 with non-dev App must warn
+    drv_non_dev = BinFileInfo(
+        role="flash_driver", path="OTA_FlashDrv_zcup.bin", file_name="OTA_FlashDrv_zcup.bin",
+        file_size=73, exists=True, is_dev_name=False, is_dev_binary=False,
+    )
+    app_non_dev_old = BinFileInfo(
+        role="app", path="OTA_AY5T_zcup.bin", file_name="OTA_AY5T_zcup.bin",
+        file_size=3800000, exists=True, supplier_sw_version="AY5_PT1-1_08_261029R",
+        is_dev_name=False, is_dev_binary=False,
+    )
+    warn_down = check_cross_1113_dev_requirement("AY5_PT1-2_03_261127R", drv_non_dev, app_non_dev_old)
+    assert warn_down is not None and "降级/回退" in warn_down and "带 dev" in warn_down
+
+
+def test_canoe_multi_instance_and_com_not_registered_safety():
+    """Verifies multi-CANoe conflict refuses to overwrite other projects and 0x800401F3 is classified."""
+    drv = CanoeFblDriver()
+
+    # 1) Multi-instance conflict: 2 CANoe processes running, COM bound to Simulation project
+    fake_app = MagicMock()
+    fake_app.Version.FullName = "Vector CANoe 16.8"
+    fake_app.Configuration.FullName = r"D:\sim\GAC_ZCU_Simulation_16_VT.cfg"
+    fake_app.Measurement.Running = True
+    with patch.object(canoe_fbl_driver, "list_running_canoe_processes", return_value=[{"pid": 1}, {"pid": 2}]), \
+         patch.object(canoe_fbl_driver.win32com.client.dynamic, "Dispatch", return_value=fake_app):
+        with pytest.raises(CanoeMultiInstanceConflictError) as ei:
+            drv.connect(cfg_path=str(REAL_CFG), retries=1, allow_launch=True)
+        assert "GAC_ZCU_Simulation_16_VT.cfg" in str(ei.value)
+        fake_app.Open.assert_not_called()
+        fake_app.Measurement.Stop.assert_not_called()
+
+    # 2) COM not registered (0x800401F3) raises typed CanoeComNotRegisteredError
+    com_err = Exception(-2147221005, "无效的类字符串", None, None)
+    with patch.object(canoe_fbl_driver, "list_running_canoe_processes", return_value=[{"pid": 1}]), \
+         patch.object(canoe_fbl_driver.win32com.client.dynamic, "Dispatch", side_effect=com_err), \
+         patch.object(canoe_fbl_driver, "find_register_components_exe", return_value=r"C:\CANoe\RegisterComponents.exe"):
+        with pytest.raises(CanoeComNotRegisteredError) as ei2:
+            drv.connect(cfg_path=None, retries=1, allow_launch=False)
+        assert ei2.value.register_exe == r"C:\CANoe\RegisterComponents.exe"
+
+    # 3) Channel mapping sync delegates to sync_vector_appl_config with CANoe's ChannelMappingName
+    fake_app.ChannelMappingName = "CANoe"
+    drv.app = fake_app
+    with patch.object(
+        canoe_fbl_driver, "get_channel_hw_info",
+        return_value={"channel_index": 5, "name": "VN5620 Channel 6", "hw_type": 66, "hw_index": 0, "hw_channel": 5},
+    ), patch.object(canoe_fbl_driver, "sync_vector_appl_config", return_value=(True, "OK")) as mock_sync:
+        ok, _ = drv.sync_channel_mapping(5)
+        assert ok is True
+        mock_sync.assert_called_once_with(
+            app_name="CANoe", app_channel=0, hw_type=66, hw_index=0, hw_channel=5
+        )

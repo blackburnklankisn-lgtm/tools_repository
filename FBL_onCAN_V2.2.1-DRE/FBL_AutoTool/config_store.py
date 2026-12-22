@@ -12,10 +12,10 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 
-def _resolve_dirs() -> tuple[Path, Path]:
+def _resolve_dirs() -> Tuple[Path, Path]:
     if getattr(sys, "frozen", False):
         exe_dir = Path(sys.executable).resolve().parent
         # Walk up to find FBL_test_ver100_v16.cfg if running under FBL_AutoTool/dist/ZCU_FBL_AutoTool/
@@ -25,7 +25,11 @@ def _resolve_dirs() -> tuple[Path, Path]:
                 proj_dir = cand
                 break
         # Keep data/ under FBL_AutoTool/data when running inside FBL_AutoTool/dist/ZCU_FBL_AutoTool/
-        if exe_dir.parent.name.lower() == "dist" and (exe_dir.parent.parent / "main.py").is_file():
+        if exe_dir.parent.name.lower() == "dist" and (
+            (exe_dir.parent.parent / "main.py").is_file()
+            or (exe_dir.parent.parent / "start_fbl_tool.bat").is_file()
+            or (exe_dir.parent.parent / "data").is_dir()
+        ):
             return exe_dir.parent.parent, proj_dir
         return exe_dir, proj_dir
     pkg_dir = Path(__file__).resolve().parent
@@ -88,13 +92,6 @@ BUS_TYPE_MAP: Dict[str, int] = {
 }
 
 FLASH_MODES: Dict[str, Dict[str, Any]] = {
-    "ota_x1": {
-        "label": "OTA 刷写流程（单次下载 + A/B 分区同步，推荐）",
-        "group_name": "OTA刷写流程",
-        "testcase_name": "Case_NormalFlash_OTA",
-        "rounds": 1,
-        "is_ota": True,
-    },
     "normal_x2": {
         "label": "一键连刷 2 次（正常刷写 × 2，推荐）",
         "group_name": "正向刷写",
@@ -111,7 +108,7 @@ FLASH_MODES: Dict[str, Dict[str, Any]] = {
     },
 }
 
-CROSS_1113_RECOMMENDED_MODES = frozenset({"ota_x1", "normal_x2"})
+CROSS_1113_RECOMMENDED_MODES = frozenset({"normal_x2"})
 
 ESK_CUTOFF_YYMMDD = 261113  # 2026-11-13 layout change cutoff
 
@@ -120,28 +117,42 @@ def is_recommended_cross_1113_mode(mode_key: str) -> bool:
     return mode_key in CROSS_1113_RECOMMENDED_MODES
 
 
-def default_config() -> Dict[str, Any]:
-    default_cfg = str(FBL_PROJECT_DIR / "FBL_test_ver100_v16.cfg")
-    default_dll = str(FBL_PROJECT_DIR / "GAC_ZCU_GENERATE_SA_new.dll")
+def is_crossing_1113(
+    from_yymmdd: Optional[int],
+    to_yymmdd: Optional[int],
+    cutoff_yymmdd: int = ESK_CUTOFF_YYMMDD,
+) -> bool:
+    """Returns True when upgrading OR downgrading crosses the 2026-11-13 layout boundary."""
+    if from_yymmdd is None or to_yymmdd is None:
+        return False
+    return (from_yymmdd < cutoff_yymmdd <= to_yymmdd) or (to_yymmdd < cutoff_yymmdd <= from_yymmdd)
+
+
+def default_config(project_dir: Optional[Path] = None) -> Dict[str, Any]:
+    proj = Path(project_dir) if project_dir else FBL_PROJECT_DIR
+    default_cfg = str(proj / "FBL_test_ver100_v16.cfg")
+    default_dll = str(proj / "GAC_ZCU_GENERATE_SA_new.dll")
     return {
         "zcu_type": "ZCUP",
         "bus_type": "CANFD",  # Default CANFD as required
-        "flash_mode": "ota_x1",
+        "flash_mode": "normal_x2",
         "esk_policy": "force",  # "force" (always backup & write-back on ZCUP) | "skip"
+        "default_vehicle_id": "ZCUP",
         "canoe_cfg_path": default_cfg if os.path.isfile(default_cfg) else "",
         "vector_channel": 0,
+        "auto_sync_canoe_channel": True,
         "nominal_bitrate": 500000,
         "data_bitrate": 5000000,
         "brs": True,
         "filter_stmin_fail": True,
-        "last_browse_dir": str(FBL_PROJECT_DIR),
+        "last_browse_dir": str(proj),
         "slots": {
-            "ZCUP": {
+            "ZCUD": {
                 "flash_driver": "",
                 "app_file": "",
                 "security_dll": default_dll if os.path.isfile(default_dll) else "",
             },
-            "ZCUD": {
+            "ZCUP": {
                 "flash_driver": "",
                 "app_file": "",
                 "security_dll": default_dll if os.path.isfile(default_dll) else "",
@@ -161,14 +172,41 @@ def _deep_merge(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any
 
 
 class ConfigStore:
-    def __init__(self, config_path: Optional[Path] = None, backup_dir: Optional[Path] = None) -> None:
+    def __init__(
+        self,
+        config_path: Optional[Path] = None,
+        backup_dir: Optional[Path] = None,
+        project_dir: Optional[Path] = None,
+    ) -> None:
         self.config_path = Path(config_path) if config_path else CONFIG_FILE
         self.backup_dir = Path(backup_dir) if backup_dir else ESK_BACKUP_DIR
+        self.project_dir = Path(project_dir) if project_dir else FBL_PROJECT_DIR
         self.config_path.parent.mkdir(parents=True, exist_ok=True)
         self.backup_dir.mkdir(parents=True, exist_ok=True)
 
+    def _heal_portable_paths(self, cfg: Dict[str, Any]) -> Dict[str, Any]:
+        """Auto-relocates stale PC-specific .cfg/.dll/dir paths after folder copy."""
+        local_cfg = self.project_dir / "FBL_test_ver100_v16.cfg"
+        local_dll = self.project_dir / "GAC_ZCU_GENERATE_SA_new.dll"
+
+        cfg_p = str(cfg.get("canoe_cfg_path") or "").strip()
+        if (not cfg_p or not os.path.isfile(cfg_p)) and local_cfg.is_file():
+            cfg["canoe_cfg_path"] = str(local_cfg)
+
+        browse_d = str(cfg.get("last_browse_dir") or "").strip()
+        if not browse_d or not os.path.isdir(browse_d):
+            cfg["last_browse_dir"] = str(self.project_dir)
+
+        slots = cfg.setdefault("slots", {})
+        for zcu in ("ZCUD", "ZCUP"):
+            slot = slots.setdefault(zcu, {"flash_driver": "", "app_file": "", "security_dll": ""})
+            dll_p = str(slot.get("security_dll") or "").strip()
+            if (not dll_p or not os.path.isfile(dll_p)) and local_dll.is_file():
+                slot["security_dll"] = str(local_dll)
+        return cfg
+
     def load(self) -> Dict[str, Any]:
-        defaults = default_config()
+        defaults = default_config(self.project_dir)
         if not self.config_path.is_file():
             return defaults
         try:
@@ -180,10 +218,10 @@ class ConfigStore:
                 if merged.get("bus_type") not in BUS_TYPE_MAP:
                     merged["bus_type"] = "CANFD"
                 if merged.get("flash_mode") not in FLASH_MODES:
-                    merged["flash_mode"] = "ota_x1"
+                    merged["flash_mode"] = "normal_x2"
                 if merged.get("esk_policy") not in ("force", "skip"):
                     merged["esk_policy"] = "force"
-                return merged
+                return self._heal_portable_paths(merged)
         except Exception:
             pass
         return defaults
@@ -199,6 +237,7 @@ class ConfigStore:
         *,
         zcu_type: str,
         esk_hex: str,
+        vehicle_id: str = "",
         part_number: str = "",
         supplier_sw_version: str = "",
         ecu_sw_version: str = "",
@@ -207,14 +246,16 @@ class ConfigStore:
     ) -> Path:
         self.backup_dir.mkdir(parents=True, exist_ok=True)
         ts_str = time.strftime("%Y%m%d_%H%M%S")
-        safe_vin = re.sub(r"[^A-Za-z0-9_-]", "", vin or "UNKNOWN")[:20] or "UNKNOWN"
-        filename = f"ESK_{zcu_type}_{safe_vin}_{ts_str}.json"
+        veh = (vehicle_id or "").strip() or zcu_type
+        safe_tag = re.sub(r"[^A-Za-z0-9_-]", "", (vin or veh or "UNKNOWN"))[:20] or "UNKNOWN"
+        filename = f"ESK_{zcu_type}_{safe_tag}_{ts_str}.json"
         path = self.backup_dir / filename
         cleaned = esk_hex.replace(" ", "").upper()
-        normalized_hex = " ".join(cleaned[i:i+2] for i in range(0, len(cleaned), 2))
+        normalized_hex = " ".join(cleaned[i:i + 2] for i in range(0, len(cleaned), 2))
         payload = {
             "saved_at": time.strftime("%Y-%m-%d %H:%M:%S"),
             "zcu_type": zcu_type,
+            "vehicle_id": veh,
             "did": "0203",
             "esk_hex": normalized_hex,
             "byte_length": len(normalized_hex.split()) if normalized_hex else 0,
@@ -228,7 +269,7 @@ class ConfigStore:
         path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         return path
 
-    def list_esk_backups(self, limit: int = 30) -> List[Dict[str, Any]]:
+    def list_esk_backups(self, limit: int = 50) -> List[Dict[str, Any]]:
         if not self.backup_dir.is_dir():
             return []
         files = sorted(
@@ -242,10 +283,25 @@ class ConfigStore:
                 data = json.loads(p.read_text(encoding="utf-8"))
                 data["file_path"] = str(p)
                 data["file_name"] = p.name
+                if not str(data.get("vehicle_id") or "").strip():
+                    data["vehicle_id"] = data.get("zcu_type") or "ZCUP"
                 items.append(data)
             except Exception:
                 continue
         return items
+
+    def update_esk_backup_vehicle_id(self, file_path: str, vehicle_id: str) -> str:
+        """Persists a user-edited vehicle_id (车号, e.g. PVL027) back to its ESK JSON."""
+        p = Path(file_path)
+        if not p.is_file():
+            raise FileNotFoundError(f"ESK 备份文件不存在: {file_path}")
+        data = json.loads(p.read_text(encoding="utf-8"))
+        new_veh = (vehicle_id or "").strip() or str(data.get("zcu_type") or "ZCUP")
+        data["vehicle_id"] = new_veh
+        tmp = p.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(p)
+        return new_veh
 
 
 def is_esk_blank(esk_hex: str) -> bool:

@@ -14,9 +14,11 @@ Design highlights (verified on live CANoe 16.8.6):
 """
 from __future__ import annotations
 
+import ctypes
 import os
 import threading
 import time
+import winreg
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
@@ -26,8 +28,35 @@ import win32com.client.dynamic
 
 try:
     from .report_parser import ParsedFblReport, is_report_xml_complete, parse_fbl_report_xml
+    from .zcu_uds_client import get_channel_hw_info, sync_vector_appl_config
 except ImportError:
     from report_parser import ParsedFblReport, is_report_xml_complete, parse_fbl_report_xml
+    from zcu_uds_client import get_channel_hw_info, sync_vector_appl_config
+
+
+_CANOE_PROGIDS = (
+    "CANoe.Application",
+    "CANoe.Application.1",
+    "{7F31DEB1-5BCC-11D3-8562-00105A3E017B}",
+)
+_HRESULT_CLASSSTRING = -2147221005  # 0x800401F3 CO_E_CLASSSTRING
+_HRESULT_CLASSNOTREG = -2147221164  # 0x80040154 REGDB_E_CLASSNOTREG
+
+
+class CanoeComNotRegisteredError(RuntimeError):
+    """Raised when CANoe COM server ProgID/CLSID is not registered in Windows Registry."""
+
+    def __init__(self, message: str, register_exe: Optional[str] = None) -> None:
+        super().__init__(message)
+        self.register_exe = register_exe or ""
+
+
+class CanoeNotRunningError(RuntimeError):
+    """Raised during passive check when no CANoe process is currently running."""
+
+
+class CanoeMultiInstanceConflictError(RuntimeError):
+    """Raised when multiple CANoe instances are open and COM bound to a non-FBL instance."""
 
 
 def _wrap_com(obj: Any) -> Any:
@@ -36,6 +65,114 @@ def _wrap_com(obj: Any) -> Any:
     if ole is not None:
         return win32com.client.dynamic.DumbDispatch(ole)
     return obj
+
+
+def list_running_canoe_processes() -> List[Dict[str, Any]]:
+    """Read-only enumeration of running CANoe64.exe / CANoe32.exe processes via Win32 Toolhelp."""
+    TH32CS_SNAPPROCESS = 0x00000002
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
+
+    class PROCESSENTRY32W(ctypes.Structure):
+        _fields_ = [
+            ("dwSize", ctypes.c_uint32),
+            ("cntUsage", ctypes.c_uint32),
+            ("th32ProcessID", ctypes.c_uint32),
+            ("th32DefaultHeapID", ctypes.c_void_p),
+            ("th32ModuleID", ctypes.c_uint32),
+            ("cntThreads", ctypes.c_uint32),
+            ("th32ParentProcessID", ctypes.c_uint32),
+            ("pcPriClassBase", ctypes.c_long),
+            ("dwFlags", ctypes.c_uint32),
+            ("szExeFile", ctypes.c_wchar * 260),
+        ]
+
+    kernel32 = ctypes.windll.kernel32
+    snap = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+    if snap == INVALID_HANDLE_VALUE:
+        return []
+
+    results: List[Dict[str, Any]] = []
+    try:
+        entry = PROCESSENTRY32W()
+        entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+        if not kernel32.Process32FirstW(snap, ctypes.byref(entry)):
+            return []
+        while True:
+            exe_name = str(entry.szExeFile)
+            if exe_name.lower() in ("canoe64.exe", "canoe32.exe"):
+                full_path = ""
+                hproc = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, entry.th32ProcessID)
+                if hproc:
+                    try:
+                        buf = ctypes.create_unicode_buffer(1024)
+                        size = ctypes.c_uint32(1024)
+                        if kernel32.QueryFullProcessImageNameW(hproc, 0, buf, ctypes.byref(size)):
+                            full_path = buf.value
+                    finally:
+                        kernel32.CloseHandle(hproc)
+                results.append({"pid": int(entry.th32ProcessID), "name": exe_name, "exe_path": full_path})
+            if not kernel32.Process32NextW(snap, ctypes.byref(entry)):
+                break
+    finally:
+        kernel32.CloseHandle(snap)
+    return results
+
+
+def find_register_components_exe() -> Optional[str]:
+    """Locates Vector CANoe RegisterComponents.exe from running process, env vars, or registry."""
+    candidates: List[Path] = []
+    for proc in list_running_canoe_processes():
+        exe_p = proc.get("exe_path")
+        if exe_p:
+            candidates.append(Path(exe_p).parent / "RegisterComponents.exe")
+
+    for env_key in ("CANoe_InstallDir64", "CANoe_InstallDir", "CANoe_InstallDir32"):
+        val = os.environ.get(env_key, "").strip()
+        if val:
+            candidates.append(Path(val) / "RegisterComponents.exe")
+            candidates.append(Path(val) / "Exec64" / "RegisterComponents.exe")
+
+    for reg_sub in (r"SOFTWARE\Vector\CANoe", r"SOFTWARE\WOW6432Node\Vector\CANoe"):
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, reg_sub) as key:
+                idx = 0
+                while True:
+                    try:
+                        sub_name = winreg.EnumKey(key, idx)
+                        idx += 1
+                    except OSError:
+                        break
+                    try:
+                        with winreg.OpenKey(key, sub_name) as sk:
+                            p_val, _ = winreg.QueryValueEx(sk, "Path")
+                            if p_val:
+                                candidates.append(Path(p_val) / "Exec64" / "RegisterComponents.exe")
+                                candidates.append(Path(p_val) / "Exec32" / "RegisterComponents.exe")
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+
+    candidates.append(Path(r"C:\Program Files\Vector CANoe 16\Exec64\RegisterComponents.exe"))
+    for c in candidates:
+        if c.is_file():
+            return str(c)
+    return None
+
+
+def _is_com_not_registered_exc(exc: Exception) -> bool:
+    args = getattr(exc, "args", ())
+    if args and isinstance(args[0], int) and args[0] in (_HRESULT_CLASSSTRING, _HRESULT_CLASSNOTREG):
+        return True
+    txt = str(exc)
+    return ("-2147221005" in txt) or ("-2147221164" in txt) or ("无效的类字符串" in txt) or ("没有注册类" in txt)
+
+
+def _same_cfg_path(path_a: str, path_b: str) -> bool:
+    if not path_a or not path_b:
+        return False
+    return os.path.normcase(os.path.abspath(path_a)) == os.path.normcase(os.path.abspath(path_b))
 
 
 class CanoeFblDriver:
@@ -49,32 +186,99 @@ class CanoeFblDriver:
         if self._log_cb:
             self._log_cb(msg)
 
-    def connect(self, cfg_path: Optional[str] = None, retries: int = 3) -> Dict[str, Any]:
-        """Connects to running CANoe 16 instance (Dispatch only) and verifies config."""
+    def _dispatch_with_fallback(self) -> Tuple[Any, str]:
+        not_reg_errors: List[Exception] = []
         last_exc: Optional[Exception] = None
-        for attempt in range(1, retries + 1):
+        for prog_id in _CANOE_PROGIDS:
             try:
-                self.app = win32com.client.dynamic.Dispatch("CANoe.Application")
+                app = win32com.client.dynamic.Dispatch(prog_id)
+                return app, prog_id
+            except Exception as exc:
+                last_exc = exc
+                if _is_com_not_registered_exc(exc):
+                    not_reg_errors.append(exc)
+                    continue
+                raise
+        if not_reg_errors and len(not_reg_errors) == len(_CANOE_PROGIDS):
+            reg_exe = find_register_components_exe()
+            hint = (
+                f"请先关闭 CANoe，右键以管理员身份运行以下程序完成 COM 注册：\n{reg_exe}"
+                if reg_exe
+                else "请先关闭 CANoe，找到 CANoe 安装目录 Exec64\\RegisterComponents.exe 并以管理员身份运行一次。"
+            )
+            raise CanoeComNotRegisteredError(
+                f"当前电脑的 CANoe COM 组件未在 Windows 注册表中注册 (0x800401F3)。\n{hint}",
+                register_exe=reg_exe,
+            )
+        raise RuntimeError(str(last_exc))
+
+    def connect(
+        self,
+        cfg_path: Optional[str] = None,
+        retries: int = 3,
+        *,
+        allow_launch: bool = True,
+        allow_switch_confirm_cb: Optional[Callable[[str], bool]] = None,
+    ) -> Dict[str, Any]:
+        """Connects to CANoe 16 with multi-instance safety & COM registration diagnostics.
+
+        - Never silently overwrites another open CANoe project (e.g. Simulation).
+        - If allow_launch=False and no CANoe process exists, raises CanoeNotRunningError
+          without launching a new CANoe process.
+        """
+        running_procs = list_running_canoe_processes()
+        if not allow_launch and not running_procs:
+            raise CanoeNotRunningError("未检测到正在运行的 CANoe 16 实例，请先打开 CANoe 并加载 FBL 工程。")
+
+        last_exc: Optional[Exception] = None
+        for attempt in range(1, max(1, retries) + 1):
+            try:
+                self.app, used_prog_id = self._dispatch_with_fallback()
                 ver = str(getattr(self.app.Version, "FullName", self.app.Version))
                 cur_cfg = str(getattr(self.app.Configuration, "FullName", "") or "")
                 running = bool(self.app.Measurement.Running)
-                self._log(f"[CANoe] COM 连接成功: {ver} | Running={running}")
+                proc_cnt = len(list_running_canoe_processes())
+                self._log(
+                    f"[CANoe] COM 连接成功 ({used_prog_id}): {ver} | "
+                    f"工程={os.path.basename(cur_cfg) if cur_cfg else '未加载'} | Running={running} | 进程数={proc_cnt}"
+                )
 
                 if cfg_path:
                     target = os.path.abspath(cfg_path)
                     if not os.path.isfile(target):
                         raise FileNotFoundError(f"CANoe 工程文件不存在: {target}")
-                    if cur_cfg and os.path.abspath(cur_cfg).lower() != target.lower():
+                    if cur_cfg and not _same_cfg_path(cur_cfg, target):
+                        cur_name = os.path.basename(cur_cfg)
+                        tgt_name = os.path.basename(target)
+                        if proc_cnt >= 2:
+                            raise CanoeMultiInstanceConflictError(
+                                f"检测到本机同时打开了 {proc_cnt} 个 CANoe 进程！\n"
+                                f"Windows COM 只能绑定到最早启动的实例（当前为：{cur_name}），"
+                                f"无法自动附着到后打开的 {tgt_name}，为保护您的仿真工程已禁止强制覆盖。\n\n"
+                                f"解决方法：\n"
+                                f"  1) 关闭其他 CANoe 窗口，只保留 {tgt_name}；或\n"
+                                f"  2) 若需多开共存，请【先打开 {tgt_name} 作为第一个启动的 CANoe】，"
+                                f"再打开其他仿真工程即可互不干扰。"
+                            )
+                        # Single non-FBL CANoe open -> never overwrite silently without user confirmation
+                        confirm_msg = (
+                            f"当前已打开的 CANoe 加载的是其他工程：\n  {cur_cfg}\n\n"
+                            f"而本刷写工具目标工程为：\n  {target}\n\n"
+                            "是否允许停止当前测量并切换加载上述 FBL 工程？\n"
+                            "（点【否】将取消本次操作，不会改动您当前的 CANoe 工程）"
+                        )
+                        if allow_switch_confirm_cb is None or not allow_switch_confirm_cb(confirm_msg):
+                            raise InterruptedError(f"用户拒绝覆盖当前打开的 CANoe 工程 ({cur_name})，已取消操作")
                         if running:
                             self.ensure_measurement_stopped()
-                        self._log(f"[CANoe] 切换加载工程: {target}")
+                        self._log(f"[CANoe] 经用户确认，切换加载 FBL 工程: {target}")
                         self.app.Open(target)
                         time.sleep(1.5)
                         cur_cfg = str(getattr(self.app.Configuration, "FullName", "") or target)
                     elif not cur_cfg:
                         cur_name = str(getattr(self.app.Configuration, "Name", "") or "").strip()
                         if not cur_name:
-                            self._log(f"[CANoe] 当前未加载工程，正在打开: {target}")
+                            self._log(f"[CANoe] 当前 CANoe 未加载工程，正在打开: {target}")
                             self.app.Open(target)
                             time.sleep(1.5)
                             cur_cfg = str(getattr(self.app.Configuration, "FullName", "") or target)
@@ -83,7 +287,16 @@ class CanoeFblDriver:
                     "version": ver,
                     "cfg_path": cur_cfg,
                     "running": bool(self.app.Measurement.Running),
+                    "process_count": len(list_running_canoe_processes()),
                 }
+            except (
+                CanoeComNotRegisteredError,
+                CanoeNotRunningError,
+                CanoeMultiInstanceConflictError,
+                FileNotFoundError,
+                InterruptedError,
+            ):
+                raise
             except Exception as exc:
                 last_exc = exc
                 if attempt < retries:
@@ -91,6 +304,34 @@ class CanoeFblDriver:
         raise RuntimeError(
             f"连接 CANoe COM 失败（请确认已手动打开 CANoe 16 并与本工具权限一致）: {last_exc}"
         )
+
+    def sync_channel_mapping(self, vector_channel: int) -> Tuple[bool, str]:
+        """Syncs the selected physical Vector channel to CANoe's CAN 1 Application Channel Mapping."""
+        hw = get_channel_hw_info(vector_channel)
+        if not hw or int(hw.get("hw_type", 0)) <= 0:
+            return False, f"未找到 Vector 通道 CH{vector_channel} 的有效硬件信息，跳过自动通道同步"
+
+        mapping_name = "CANoe"
+        if self.app is not None:
+            try:
+                cm = str(getattr(self.app, "ChannelMappingName", "") or "").strip()
+                if cm:
+                    mapping_name = cm
+            except Exception:
+                pass
+
+        ok, msg = sync_vector_appl_config(
+            app_name=mapping_name,
+            app_channel=0,  # FBL_test_ver100_v16.cfg uses CAN 1 (0-based index 0)
+            hw_type=int(hw["hw_type"]),
+            hw_index=int(hw["hw_index"]),
+            hw_channel=int(hw["hw_channel"]),
+        )
+        if ok:
+            self._log(f"[CANoe] 通道同步成功 ✓: {hw['name']} -> {mapping_name} CAN 1")
+        else:
+            self._log(f"[CANoe][告警] 自动同步通道至 {mapping_name} CAN 1 未成功（请核对 CANoe Hardware 通道映射）: {msg}")
+        return ok, msg
 
     def get_status(self) -> Dict[str, Any]:
         if self.app is None:

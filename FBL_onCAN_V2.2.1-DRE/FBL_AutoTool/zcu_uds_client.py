@@ -147,7 +147,7 @@ def _fmt_hex(data: bytes) -> str:
 
 
 def list_vector_channels() -> List[Dict[str, Any]]:
-    """Lists available Vector XL channels for GUI dropdown."""
+    """Lists available Vector XL channels (including hardware mapping tuple) for GUI dropdown."""
     try:
         import can.interfaces.vector as vec
         out = []
@@ -156,10 +156,97 @@ def list_vector_channels() -> List[Dict[str, Any]]:
                 "channel_index": int(cfg.channel_index),
                 "name": str(cfg.name),
                 "is_on_bus": bool(cfg.is_on_bus),
+                "hw_type": int(cfg.hw_type),
+                "hw_index": int(cfg.hw_index),
+                "hw_channel": int(cfg.hw_channel),
+                "serial_number": int(getattr(cfg, "serial_number", 0) or 0),
             })
         return out
     except Exception:
-        return [{"channel_index": i, "name": f"Vector Channel {i+1}", "is_on_bus": False} for i in range(4)]
+        return [
+            {
+                "channel_index": i,
+                "name": f"Vector Channel {i+1}",
+                "is_on_bus": False,
+                "hw_type": 0,
+                "hw_index": 0,
+                "hw_channel": i,
+                "serial_number": 0,
+            }
+            for i in range(4)
+        ]
+
+
+def get_channel_hw_info(channel_index: int) -> Optional[Dict[str, Any]]:
+    """Finds hardware tuple (hw_type, hw_index, hw_channel, name) for a given Vector channel index."""
+    for ch in list_vector_channels():
+        if int(ch["channel_index"]) == int(channel_index):
+            return ch
+    return None
+
+
+def sync_vector_appl_config(
+    *,
+    app_name: str,
+    app_channel: int,
+    hw_type: int,
+    hw_index: int,
+    hw_channel: int,
+) -> Tuple[bool, str]:
+    """Synchronizes Vector XL Application Channel Mapping (e.g. CANoe CAN 1) and verifies read-back."""
+    import ctypes
+    try:
+        from can.interfaces.vector import xldefine, xldriver
+    except Exception as exc:
+        return False, f"加载 Vector XL 驱动接口失败: {exc}"
+
+    if int(hw_type) <= 0:
+        return False, f"无效的 Vector 硬件类型 hw_type={hw_type}"
+
+    app_bytes = (app_name or "CANoe").encode("ascii", errors="ignore") or b"CANoe"
+    bus_type = xldefine.XL_BusTypes.XL_BUS_TYPE_CAN
+    opened = False
+    try:
+        xldriver.xlOpenDriver()
+        opened = True
+        xldriver.xlSetApplConfig(
+            app_bytes,
+            int(app_channel),
+            int(hw_type),
+            int(hw_index),
+            int(hw_channel),
+            bus_type,
+        )
+        rb_type = ctypes.c_uint(0)
+        rb_idx = ctypes.c_uint(0)
+        rb_ch = ctypes.c_uint(0)
+        xldriver.xlGetApplConfig(
+            app_bytes,
+            int(app_channel),
+            ctypes.byref(rb_type),
+            ctypes.byref(rb_idx),
+            ctypes.byref(rb_ch),
+            bus_type,
+        )
+        if (rb_type.value, rb_idx.value, rb_ch.value) != (int(hw_type), int(hw_index), int(hw_channel)):
+            return (
+                False,
+                f"回读通道映射不一致：期望=({hw_type},{hw_index},{hw_channel})，"
+                f"实际=({rb_type.value},{rb_idx.value},{rb_ch.value})",
+            )
+        return (
+            True,
+            f"Vector 驱动映射 [{app_bytes.decode()} CAN {int(app_channel)+1}] 已同步并回读确认 "
+            f"(hwType={hw_type}, hwIndex={hw_index}, hwCh={hw_channel})",
+        )
+    except Exception as exc:
+        return False, f"调用 xlSetApplConfig 同步 CANoe 通道失败: {exc}"
+    finally:
+        if opened:
+            try:
+                xldriver.xlCloseDriver()
+            except Exception:
+                pass
 
 
 @dataclass

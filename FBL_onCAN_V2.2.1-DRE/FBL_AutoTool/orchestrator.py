@@ -28,31 +28,41 @@ from typing import Any, Callable, Dict, List, Optional
 import pythoncom
 
 try:
-    from .canoe_fbl_driver import CanoeFblDriver
+    from .canoe_fbl_driver import (
+        CanoeComNotRegisteredError,
+        CanoeFblDriver,
+        _same_cfg_path,
+    )
     from .config_store import (
         BUS_TYPE_MAP,
         FLASH_MODES,
         ZCU_PROFILES,
         ConfigStore,
         evaluate_f195_version_date,
+        is_crossing_1113,
         is_esk_blank,
         is_recommended_cross_1113_mode,
     )
-    from .gac_bin_parser import validate_flash_files
+    from .gac_bin_parser import check_cross_1113_dev_requirement, validate_flash_files
     from .report_parser import ParsedFblReport
     from .zcu_uds_client import EcuProbeInfo, ZcuUdsClient
 except ImportError:
-    from canoe_fbl_driver import CanoeFblDriver
+    from canoe_fbl_driver import (
+        CanoeComNotRegisteredError,
+        CanoeFblDriver,
+        _same_cfg_path,
+    )
     from config_store import (
         BUS_TYPE_MAP,
         FLASH_MODES,
         ZCU_PROFILES,
         ConfigStore,
         evaluate_f195_version_date,
+        is_crossing_1113,
         is_esk_blank,
         is_recommended_cross_1113_mode,
     )
-    from gac_bin_parser import validate_flash_files
+    from gac_bin_parser import check_cross_1113_dev_requirement, validate_flash_files
     from report_parser import ParsedFblReport
     from zcu_uds_client import EcuProbeInfo, ZcuUdsClient
 
@@ -72,6 +82,7 @@ class RunResult:
     esk_status_note: str = ""
     round_reports: List[ParsedFblReport] = field(default_factory=list)
     error_detail: str = ""
+    register_exe: str = ""
 
 
 class FblOrchestrator:
@@ -83,16 +94,20 @@ class FblOrchestrator:
         stage_cb: Optional[Callable[[str, str], None]] = None,
         progress_cb: Optional[Callable[[int, str], None]] = None,
         esk_confirm_cb: Optional[Callable[[str], bool]] = None,
+        dev_warning_cb: Optional[Callable[[str], bool]] = None,
         mode_warning_cb: Optional[Callable[[str], Optional[bool]]] = None,
         mode_switched_cb: Optional[Callable[[str], None]] = None,
+        canoe_switch_confirm_cb: Optional[Callable[[str], bool]] = None,
     ) -> None:
         self.store = store
         self._log_cb = log_cb
         self._stage_cb = stage_cb
         self._progress_cb = progress_cb
         self._esk_confirm_cb = esk_confirm_cb
+        self._dev_warning_cb = dev_warning_cb
         self._mode_warning_cb = mode_warning_cb
         self._mode_switched_cb = mode_switched_cb
+        self._canoe_switch_confirm_cb = canoe_switch_confirm_cb
 
     def _log(self, msg: str) -> None:
         if self._log_cb:
@@ -106,10 +121,66 @@ class FblOrchestrator:
         if self._progress_cb:
             self._progress_cb(pct, text)
 
+    def _stop_canoe_if_fbl_running(self, canoe: CanoeFblDriver, fbl_cfg_path: str) -> None:
+        """Stops CANoe Measurement ONLY when connected to the FBL project; never stops other projects."""
+        try:
+            st = canoe.connect(cfg_path=None, retries=1, allow_launch=False)
+            cur = st.get("cfg_path", "")
+            if st.get("running"):
+                if fbl_cfg_path and cur and not _same_cfg_path(cur, fbl_cfg_path):
+                    self._log(
+                        f"[提示] 检测到 CANoe 正在运行其他工程 ({cur})，已跳过停测以防干扰，"
+                        "将直接尝试打开所选 Vector 通道。"
+                    )
+                else:
+                    canoe.ensure_measurement_stopped()
+        except Exception:
+            pass
+
+    # ── Standalone read-only F195 probe (verify wiring/channel before flash) ─
+
+    def standalone_read_f195(self, cfg: Dict[str, Any]) -> Dict[str, Any]:
+        """Briefly opens Vector channel to read DID 0xF195 (and 0xF187/0xF189) then immediately disconnects."""
+        pythoncom.CoInitialize()
+        uds = ZcuUdsClient(log_cb=self._log)
+        canoe = CanoeFblDriver(log_cb=self._log)
+        try:
+            zcu = cfg["zcu_type"].upper()
+            self._stop_canoe_if_fbl_running(canoe, cfg.get("canoe_cfg_path", ""))
+
+            is_fd = cfg.get("bus_type", "CANFD") != "CAN"
+            uds.connect(
+                channel=int(cfg.get("vector_channel", 0)),
+                nominal_bitrate=int(cfg.get("nominal_bitrate", 500000)),
+                data_bitrate=int(cfg.get("data_bitrate", 5000000)),
+                is_fd=is_fd,
+                brs=bool(cfg.get("brs", True)),
+            )
+            probe = uds.probe_ecu_info(zcu)
+            if not probe.online:
+                return {"ok": False, "error": probe.error, "probe": probe}
+
+            ver_dec = evaluate_f195_version_date(probe.supplier_sw_version)
+            self._log(
+                f"[版本探测] {zcu} 通信正常 ✓ | F195={probe.supplier_sw_version or '空'} ({ver_dec.reason}) | "
+                f"PartNumber={probe.part_number}, F189={probe.ecu_sw_version}, "
+                f"刷写计数={probe.flash_count_actual}/{probe.flash_count_attempt}"
+            )
+            return {
+                "ok": True,
+                "f195": probe.supplier_sw_version,
+                "probe": probe,
+            }
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+        finally:
+            uds.disconnect(cooldown_sec=0.2)
+            pythoncom.CoUninitialize()
+
     # ── Standalone ESK operations (can run independently anytime) ────────
 
     def standalone_read_esk(self, cfg: Dict[str, Any]) -> Dict[str, Any]:
-        """Stops CANoe measurement if running, reads ZCUR ESK 0x0203, saves backup."""
+        """Stops FBL CANoe measurement if running, reads ZCUR ESK 0x0203, saves backup."""
         pythoncom.CoInitialize()
         uds = ZcuUdsClient(log_cb=self._log)
         canoe = CanoeFblDriver(log_cb=self._log)
@@ -118,11 +189,7 @@ class FblOrchestrator:
             if not ZCU_PROFILES[zcu]["supports_esk"]:
                 return {"ok": False, "error": f"{zcu} 不支持防盗码 ESK (DID 0x0203)，仅 ZCUP (ZCUR) 需要读写 ESK"}
 
-            try:
-                canoe.connect(cfg_path=None, retries=1)
-                canoe.ensure_measurement_stopped()
-            except Exception:
-                self._log("[提示] 未检测到运行中的 CANoe，将直接连接 Vector 通道读取 ESK")
+            self._stop_canoe_if_fbl_running(canoe, cfg.get("canoe_cfg_path", ""))
 
             is_fd = cfg.get("bus_type", "CANFD") != "CAN"
             uds.connect(
@@ -140,9 +207,11 @@ class FblOrchestrator:
             if not ok:
                 return {"ok": False, "error": err, "probe": probe}
 
+            veh_id = str(cfg.get("default_vehicle_id") or "").strip() or zcu
             bpath = self.store.save_esk_backup(
                 zcu_type=zcu,
                 esk_hex=esk_hex,
+                vehicle_id=veh_id,
                 part_number=probe.part_number,
                 supplier_sw_version=probe.supplier_sw_version,
                 ecu_sw_version=probe.ecu_sw_version,
@@ -150,7 +219,7 @@ class FblOrchestrator:
                 note="手动读取备份",
             )
             blank = is_esk_blank(esk_hex)
-            self._log(f"[ESK] 读取并已落盘备份: {bpath.name} | ESK={esk_hex}" + (" [警告: 全0/全FF!]" if blank else ""))
+            self._log(f"[ESK] 读取并已落盘备份: {bpath.name} (车号={veh_id}) | ESK={esk_hex}" + (" [警告: 全0/全FF!]" if blank else ""))
             return {
                 "ok": True,
                 "esk_hex": esk_hex,
@@ -165,7 +234,7 @@ class FblOrchestrator:
             pythoncom.CoUninitialize()
 
     def standalone_write_esk(self, cfg: Dict[str, Any], esk_hex: str) -> Dict[str, Any]:
-        """Stops CANoe measurement if running, writes ESK 0x0203 and verifies read-back."""
+        """Stops FBL CANoe measurement if running, writes ESK 0x0203 and verifies read-back."""
         pythoncom.CoInitialize()
         uds = ZcuUdsClient(log_cb=self._log)
         canoe = CanoeFblDriver(log_cb=self._log)
@@ -174,13 +243,9 @@ class FblOrchestrator:
             if not ZCU_PROFILES[zcu]["supports_esk"]:
                 return {"ok": False, "error": f"{zcu} 不支持防盗码 ESK (DID 0x0203)"}
             if is_esk_blank(esk_hex):
-                return {"ok": False, "error": "拒绝写入全 00 / 全 FF 的空白 ESK，请选择有效历史备份"}
+                return {"ok": False, "error": "拒绝写入全 00 / 全 FF / 无效模式的空白 ESK，请选择有效历史备份"}
 
-            try:
-                canoe.connect(cfg_path=None, retries=1)
-                canoe.ensure_measurement_stopped()
-            except Exception:
-                self._log("[提示] 未检测到运行中的 CANoe，将直接连接 Vector 通道回写 ESK")
+            self._stop_canoe_if_fbl_running(canoe, cfg.get("canoe_cfg_path", ""))
 
             is_fd = cfg.get("bus_type", "CANFD") != "CAN"
             uds.connect(
@@ -218,15 +283,18 @@ class FblOrchestrator:
         zcu = cfg["zcu_type"].upper()
         prof = ZCU_PROFILES[zcu]
         slot = cfg["slots"][zcu]
-        mode_key = cfg.get("flash_mode", "ota_x1")
+        mode_key = cfg.get("flash_mode", "normal_x2")
         if mode_key not in FLASH_MODES:
-            mode_key = "ota_x1"
+            mode_key = "normal_x2"
         mode_cfg = FLASH_MODES[mode_key]
         bus_type = cfg.get("bus_type", "CANFD")
         can_type_val = BUS_TYPE_MAP[bus_type]
         esk_policy = cfg.get("esk_policy", "force")
         filter_stmin = bool(cfg.get("filter_stmin_fail", True))
+        auto_sync_ch = bool(cfg.get("auto_sync_canoe_channel", True))
         cfg_path = cfg.get("canoe_cfg_path", "")
+        veh_id = str(cfg.get("default_vehicle_id") or "").strip() or zcu
+        canoe_owns_target = False
 
         res = RunResult(success=False, stage_reached="INIT", message="", zcu_type=zcu)
 
@@ -249,7 +317,12 @@ class FblOrchestrator:
             self._stage("STAGE_A", "阶段 A：连接校验与刷前 ESK 备份（CANoe 停测）")
             self._progress(2, "检查并停止 CANoe Measurement...")
 
-            canoe.connect(cfg_path=cfg_path)
+            canoe.connect(
+                cfg_path=cfg_path,
+                allow_launch=True,
+                allow_switch_confirm_cb=self._canoe_switch_confirm_cb,
+            )
+            canoe_owns_target = True
             canoe.ensure_measurement_stopped(timeout_sec=15.0, cooldown_sec=0.5)
 
             if cancel_event.is_set():
@@ -287,28 +360,43 @@ class FblOrchestrator:
                         f"但所选 Application BIN 文件零件号为 '{app_pn}'！极可能接错板子或选错文件，已中止刷写。"
                     )
 
-                # Check flash mode safety when upgrading from a pre-2026-11-13 version
+                # 1) Check bidirectional 2026-11-13 crossing -> must prompt user to use dev package!
                 ver_dec = evaluate_f195_version_date(probe.supplier_sw_version)
-                self._log(f"[阶段 A] 升级前 F195 版本信息: {probe.supplier_sw_version or '未知'} ({ver_dec.reason})")
-                if ver_dec.is_before_cutoff is True and not is_recommended_cross_1113_mode(mode_key):
+                tgt_source = (val.app_info.supplier_sw_version if val.app_info else "") or (val.app_info.path if val.app_info else "")
+                tgt_dec = evaluate_f195_version_date(tgt_source)
+                cross_1113 = is_crossing_1113(ver_dec.parsed_yymmdd, tgt_dec.parsed_yymmdd)
+                self._log(
+                    f"[阶段 A] 升级前 F195: {probe.supplier_sw_version or '未知'} ({ver_dec.reason}) | "
+                    f"目标 BIN: {val.app_info.supplier_sw_version if val.app_info and val.app_info.supplier_sw_version else '路径推断'} ({tgt_dec.parsed_date_str or '未知'})"
+                )
+
+                dev_warn = check_cross_1113_dev_requirement(
+                    probe.supplier_sw_version, val.flash_driver_info, val.app_info
+                )
+                if dev_warn:
+                    self._log("[阶段 A][告警] 检测到跨越 2026-11-13 版本且使用了非 dev 刷写包，弹出确认框！")
+                    if self._dev_warning_cb is not None and not self._dev_warning_cb(dev_warn):
+                        raise InterruptedError("跨越 2026-11-13 版本未使用带 dev 的刷写包，用户已取消升级以更换文件")
+
+                # 2) Check flash mode safety when crossing 2026-11-13 (either direction) or pre-11.13
+                if (cross_1113 or ver_dec.is_before_cutoff is True) and not is_recommended_cross_1113_mode(mode_key):
                     warn_text = (
-                        f"检测到升级前供应商软件版本 {probe.supplier_sw_version} "
-                        f"（日期 {ver_dec.parsed_date_str} 早于 2026-11-13）！\n\n"
+                        f"检测到版本涉及 2026-11-13 分界线：\n"
+                        f"  • 当前 ECU 版本：{probe.supplier_sw_version}（{ver_dec.parsed_date_str or '未知'}）\n"
+                        f"  • 目标刷写版本：{(val.app_info.supplier_sw_version if val.app_info else '') or '未知'}（{tgt_dec.parsed_date_str or '未知'}）\n\n"
                         f"当前所选刷写模式为：{mode_cfg['label']}\n"
-                        "跨 2026-11-13 版本升级强烈建议使用以下两种模式之一以确保 A/B 分区同步更新：\n"
-                        f"  • {FLASH_MODES['ota_x1']['label']}\n"
-                        f"  • {FLASH_MODES['normal_x2']['label']}\n\n"
-                        "点击【是】自动切换为“OTA 刷写流程（单次下载 + A/B 分区同步）”继续；\n"
+                        f"强烈建议使用：{FLASH_MODES['normal_x2']['label']} 以确保 A/B 双区同步更新！\n\n"
+                        "点击【是】自动切换为“一键连刷 2 次（正常刷写 × 2）”继续；\n"
                         "点击【否】坚持按当前“单次正常刷写”继续；\n"
                         "点击【取消】中止升级并返回界面自行修改刷写模式。"
                     )
-                    self._log(f"[阶段 A][告警] 版本早于 2026-11-13 且所选模式为 '{mode_key}'，弹窗提示用户确认。")
+                    self._log(f"[阶段 A][告警] 涉及跨 2026-11-13 且所选模式为 '{mode_key}'，弹窗提示用户确认。")
                     if self._mode_warning_cb is not None:
                         choice = self._mode_warning_cb(warn_text)
                         if choice is None:
-                            raise InterruptedError("因版本早于 2026-11-13，用户取消升级以重新选择刷写模式")
+                            raise InterruptedError("因跨 2026-11-13 版本，用户取消升级以重新选择刷写模式")
                         if choice is True:
-                            mode_key = "ota_x1"
+                            mode_key = "normal_x2"
                             mode_cfg = FLASH_MODES[mode_key]
                             self._log(f"[阶段 A] 已按用户确认自动切换刷写模式为: {mode_cfg['label']}")
                             if self._mode_switched_cb is not None:
@@ -330,6 +418,7 @@ class FblOrchestrator:
                         bpath = self.store.save_esk_backup(
                             zcu_type=zcu,
                             esk_hex=esk_hex,
+                            vehicle_id=veh_id,
                             part_number=probe.part_number,
                             supplier_sw_version=probe.supplier_sw_version,
                             ecu_sw_version=probe.ecu_sw_version,
@@ -364,7 +453,10 @@ class FblOrchestrator:
             res.stage_reached = "STAGE_B"
             rounds = int(mode_cfg["rounds"])
             self._stage("STAGE_B", f"阶段 B：CANoe 独占刷写（{mode_cfg['label']}，Python 零总线访问）")
-            self._progress(12, "配置 CANoe 系统变量与目标测试用例...")
+            self._progress(12, "配置 CANoe 通道映射、系统变量与目标测试用例...")
+
+            if auto_sync_ch:
+                canoe.sync_channel_mapping(int(cfg.get("vector_channel", 0)))
 
             tm = canoe.select_single_testcase(
                 group_name=mode_cfg["group_name"],
@@ -488,6 +580,12 @@ class FblOrchestrator:
             self._stage("DONE", res.message)
             return res
 
+        except CanoeComNotRegisteredError as exc:
+            res.message = "CANoe COM 组件未注册 (0x800401F3)"
+            res.error_detail = str(exc)
+            res.register_exe = exc.register_exe
+            self._log(f"[错误] {res.stage_reached}: {exc}")
+            return res
         except InterruptedError as exc:
             res.message = str(exc)
             res.error_detail = str(exc)
@@ -504,7 +602,7 @@ class FblOrchestrator:
             except Exception:
                 pass
             try:
-                if canoe.app is not None and bool(canoe.app.Measurement.Running):
+                if canoe_owns_target and canoe.app is not None and bool(canoe.app.Measurement.Running):
                     canoe.ensure_measurement_stopped(timeout_sec=10.0, cooldown_sec=0.2)
             except Exception:
                 pass
