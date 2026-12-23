@@ -1,30 +1,31 @@
-"""Hardened standalone CANoe 16 COM driver for customer FBL_test_ver100_v16.cfg.
+"""COM-free multi-instance CANoe 16 FBL driver using `/m FBL_AutoTool` + FDX UDP protocol.
 
-Design highlights (verified on live CANoe 16.8.6):
-- Uses win32com.client.dynamic.Dispatch + DumbDispatch(item._oleobj_) to access
-  the full ITSTestModule7 interface without gen_py cache corruption issues.
-- Never calls GetActiveObject (fails when CANoe is not in ROT).
-- Locates FBLtest TestModule by FullName ending with 'FBLtest.xml' rather than
-  hardcoded names/indices.
-- Two-level Sequence enable/disable + read-back verification ensures ONLY the
-  requested group + testcase runs (never accidentally triggers destructive cases).
-- SysVar write + read-back verification before starting any flash round.
-- Three-source completion monitoring (new Report/ folder complete XML flush +
-  FBLProgress polling + stall watchdog + Measurement.Running guard).
+Why FDX + `/m` instead of Windows COM:
+- Windows COM (`CANoe.Application`) binds strictly to the FIRST launched CANoe64.exe
+  process, making it impossible to control a second FBL CANoe instance when the user
+  already has a simulation/logging CANoe project open.
+- Launching a dedicated instance via `CANoe64.exe /f <_FBL_AutoTool_Runner.cfg> /m FBL_AutoTool`
+  and controlling it over localhost FDX UDP (127.0.0.1:2899):
+  1. Allows unlimited other CANoe projects (Simulation / Logging) to remain open untouched;
+  2. Isolates Vector Hardware Application Channel Mapping under app name `"FBL_AutoTool"`
+     so syncing the user's selected physical channel NEVER alters `"CANoe"` mapping;
+  3. Eliminates Windows COM registration errors (`0x800401F3`) across colleague PCs;
+  4. Never modifies customer's original `FBL_test_ver100_v16.cfg` or `FBLtest.xml`.
 """
 from __future__ import annotations
 
 import ctypes
 import os
+import re
+import socket
+import struct
+import subprocess
 import threading
 import time
 import winreg
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
-
-import pythoncom
-import win32com.client
-import win32com.client.dynamic
 
 try:
     from .report_parser import ParsedFblReport, is_report_xml_complete, parse_fbl_report_xml
@@ -34,37 +35,61 @@ except ImportError:
     from zcu_uds_client import get_channel_hw_info, sync_vector_appl_config
 
 
-_CANOE_PROGIDS = (
-    "CANoe.Application",
-    "CANoe.Application.1",
-    "{7F31DEB1-5BCC-11D3-8562-00105A3E017B}",
-)
-_HRESULT_CLASSSTRING = -2147221005  # 0x800401F3 CO_E_CLASSSTRING
-_HRESULT_CLASSNOTREG = -2147221164  # 0x80040154 REGDB_E_CLASSNOTREG
+CANOE_FBL_APP_NAME = "FBL_AutoTool"
+DEFAULT_FDX_PORT = 2899
+
+# CANoe FDX v2.0 binary protocol constants (verified against CANoe 16.8.6 CANoeFDX.h)
+_FDX_SIGNATURE = 0x584446656F4E4143
+_FDX_SEQ_UNUSED = 0x8000
+_CMD_START = 0x0001
+_CMD_STOP = 0x0002
+_CMD_STATUS = 0x0004
+_CMD_DATA_EXCHANGE = 0x0005
+_CMD_DATA_REQUEST = 0x0006
+_CMD_DATA_ERROR = 0x0007
+_CMD_STATUS_REQUEST = 0x000A
+
+STATE_NOT_RUNNING = 1
+STATE_PRE_START = 2
+STATE_RUNNING = 3
+STATE_STOP = 4
+
+_GROUP_CTRL = 10  # 6 x int32: RequestID, ResponseID, CANtype, Flash_start, FBLProgress, FBL_Result_LED
+_GROUP_DRV = 11   # 512B UTF-8 string: FlashDriverFile
+_GROUP_SEC = 12   # 512B UTF-8 string: SecurityFile
+_GROUP_APP1 = 13  # 512B UTF-8 string: AppFile_1
+_GROUP_CLEAR = 14 # 5 x 16B strings: AppFile_2..6
+
+_RUNNER_CFG_NAME = "_FBL_AutoTool_Runner.cfg"
+_RUNNER_FDX_NAME = "_FBL_AutoTool_FDX.xml"
+_RUNNER_TSE_REL = r"Tse\_FBL_AutoTool_Env.tse"
+_RUNNER_XML_REL = r"xml\_FBL_AutoTool_Test.xml"
 
 
-class CanoeComNotRegisteredError(RuntimeError):
-    """Raised when CANoe COM server ProgID/CLSID is not registered in Windows Registry."""
+@dataclass
+class RunnerArtifacts:
+    project_dir: Path
+    runner_cfg: Path
+    fdx_xml: Path
+    runner_tse: Path
+    runner_test_xml: Path
+    fdx_port: int
 
-    def __init__(self, message: str, register_exe: Optional[str] = None) -> None:
-        super().__init__(message)
-        self.register_exe = register_exe or ""
-
-
-class CanoeNotRunningError(RuntimeError):
-    """Raised during passive check when no CANoe process is currently running."""
-
-
-class CanoeMultiInstanceConflictError(RuntimeError):
-    """Raised when multiple CANoe instances are open and COM bound to a non-FBL instance."""
-
-
-def _wrap_com(obj: Any) -> Any:
-    """Wraps a COM interface with DumbDispatch to bypass narrow gen_py wrappers."""
-    ole = getattr(obj, "_oleobj_", None)
-    if ole is not None:
-        return win32com.client.dynamic.DumbDispatch(ole)
-    return obj
+    def cleanup(self) -> None:
+        extras = [
+            self.runner_cfg,
+            self.runner_cfg.with_suffix(".stcfg"),
+            self.fdx_xml,
+            self.runner_tse,
+            self.runner_tse.with_suffix(".sttse"),
+            self.runner_test_xml,
+        ]
+        for p in extras:
+            try:
+                if p.is_file():
+                    p.unlink()
+            except Exception:
+                pass
 
 
 def list_running_canoe_processes() -> List[Dict[str, Any]]:
@@ -119,276 +144,593 @@ def list_running_canoe_processes() -> List[Dict[str, Any]]:
     return results
 
 
-def find_register_components_exe() -> Optional[str]:
-    """Locates Vector CANoe RegisterComponents.exe from running process, env vars, or registry."""
+def find_canoe_exe(configured_exe: str = "") -> Optional[str]:
+    """Locates CANoe64.exe without relying on Windows COM registration."""
     candidates: List[Path] = []
+    if configured_exe:
+        candidates.append(Path(configured_exe))
+
     for proc in list_running_canoe_processes():
         exe_p = proc.get("exe_path")
         if exe_p:
-            candidates.append(Path(exe_p).parent / "RegisterComponents.exe")
+            candidates.append(Path(exe_p))
 
     for env_key in ("CANoe_InstallDir64", "CANoe_InstallDir", "CANoe_InstallDir32"):
         val = os.environ.get(env_key, "").strip()
         if val:
-            candidates.append(Path(val) / "RegisterComponents.exe")
-            candidates.append(Path(val) / "Exec64" / "RegisterComponents.exe")
+            candidates.append(Path(val) / "CANoe64.exe")
+            candidates.append(Path(val) / "Exec64" / "CANoe64.exe")
 
     for reg_sub in (r"SOFTWARE\Vector\CANoe", r"SOFTWARE\WOW6432Node\Vector\CANoe"):
         try:
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, reg_sub) as key:
+                sub_names: List[str] = []
                 idx = 0
                 while True:
                     try:
-                        sub_name = winreg.EnumKey(key, idx)
+                        sub_names.append(winreg.EnumKey(key, idx))
                         idx += 1
                     except OSError:
                         break
+                # Prefer highest installed version (e.g. 16.0 before 15.0)
+                for sub_name in sorted(sub_names, reverse=True):
                     try:
                         with winreg.OpenKey(key, sub_name) as sk:
                             p_val, _ = winreg.QueryValueEx(sk, "Path")
                             if p_val:
-                                candidates.append(Path(p_val) / "Exec64" / "RegisterComponents.exe")
-                                candidates.append(Path(p_val) / "Exec32" / "RegisterComponents.exe")
+                                candidates.append(Path(p_val) / "Exec64" / "CANoe64.exe")
+                                candidates.append(Path(p_val) / "Exec32" / "CANoe32.exe")
                     except OSError:
                         continue
         except OSError:
             continue
 
-    candidates.append(Path(r"C:\Program Files\Vector CANoe 16\Exec64\RegisterComponents.exe"))
+    for ver in ("16", "17", "18", "15"):
+        candidates.append(Path(rf"C:\Program Files\Vector CANoe {ver}\Exec64\CANoe64.exe"))
+
     for c in candidates:
         if c.is_file():
             return str(c)
     return None
 
 
-def _is_com_not_registered_exc(exc: Exception) -> bool:
-    args = getattr(exc, "args", ())
-    if args and isinstance(args[0], int) and args[0] in (_HRESULT_CLASSSTRING, _HRESULT_CLASSNOTREG):
+def _build_fdx_description_xml() -> str:
+    return """<?xml version="1.0" encoding="utf-8"?>
+<canoefdxdescription version="1.0">
+  <datagroup groupID="10" size="24">
+    <identifier>FblControl</identifier>
+    <item type="int32" size="4" offset="0"><identifier>RequestID</identifier><sysvar name="RequestID" namespace="diagnostic" /></item>
+    <item type="int32" size="4" offset="4"><identifier>ResponseID</identifier><sysvar name="ResponseID" namespace="diagnostic" /></item>
+    <item type="int32" size="4" offset="8"><identifier>CANtype</identifier><sysvar name="CANtype" namespace="diagnostic" /></item>
+    <item type="int32" size="4" offset="12"><identifier>Flash_start</identifier><sysvar name="Flash_start" namespace="diagnostic" /></item>
+    <item type="int32" size="4" offset="16"><identifier>FBLProgress</identifier><sysvar name="FBLProgress" namespace="diagnostic" /></item>
+    <item type="int32" size="4" offset="20"><identifier>FBL_Result_LED</identifier><sysvar name="FBL_Result_LED" namespace="diagnostic" /></item>
+  </datagroup>
+  <datagroup groupID="11" size="512">
+    <identifier>FlashDriverFileGroup</identifier>
+    <item type="string" size="512" offset="0"><identifier>FlashDriverFile</identifier><sysvar name="FlashDriverFile" namespace="diagnostic" /></item>
+  </datagroup>
+  <datagroup groupID="12" size="512">
+    <identifier>SecurityFileGroup</identifier>
+    <item type="string" size="512" offset="0"><identifier>SecurityFile</identifier><sysvar name="SecurityFile" namespace="diagnostic" /></item>
+  </datagroup>
+  <datagroup groupID="13" size="512">
+    <identifier>AppFile1Group</identifier>
+    <item type="string" size="512" offset="0"><identifier>AppFile_1</identifier><sysvar name="AppFile_1" namespace="diagnostic" /></item>
+  </datagroup>
+  <datagroup groupID="14" size="80">
+    <identifier>ClearAppFiles</identifier>
+    <item type="string" size="16" offset="0"><identifier>AppFile_2</identifier><sysvar name="AppFile_2" namespace="diagnostic" /></item>
+    <item type="string" size="16" offset="16"><identifier>AppFile_3</identifier><sysvar name="AppFile_3" namespace="diagnostic" /></item>
+    <item type="string" size="16" offset="32"><identifier>AppFile_4</identifier><sysvar name="AppFile_4" namespace="diagnostic" /></item>
+    <item type="string" size="16" offset="48"><identifier>AppFile_5</identifier><sysvar name="AppFile_5" namespace="diagnostic" /></item>
+    <item type="string" size="16" offset="64"><identifier>AppFile_6</identifier><sysvar name="AppFile_6" namespace="diagnostic" /></item>
+  </datagroup>
+</canoefdxdescription>
+"""
+
+
+def _build_single_case_test_xml(group_name: str, testcase_name: str) -> str:
+    return f"""<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<testmodule title="Flash Test" version="1.0" editor="FBL_AutoTool" date="2026-12-23">
+  <preparation>
+    <capltestfunction name="BeforeTest" title="DFRTC001路径准备及格式校验"/>
+  </preparation>
+  <testgroup title="{group_name}">
+    <capltestcase name="{testcase_name}" title="正常刷写" />
+  </testgroup>
+  <completion>
+    <capltestfunction name="OverTest" title="关闭电源"/>
+  </completion>
+</testmodule>
+"""
+
+
+def prepare_fdx_runner_files(
+    base_cfg_path: str,
+    *,
+    fdx_port: int = DEFAULT_FDX_PORT,
+    group_name: str = "正向刷写",
+    testcase_name: str = "Case_NormalFlash",
+) -> RunnerArtifacts:
+    """Generates isolated FDX-enabled runner config without altering customer's original files."""
+    base_cfg = Path(base_cfg_path).resolve()
+    if not base_cfg.is_file():
+        raise FileNotFoundError(f"CANoe FBL 工程文件不存在: {base_cfg}")
+    proj_dir = base_cfg.parent
+
+    orig_cfg_bytes = base_cfg.read_bytes()
+
+    # Locate original .tse referenced inside .cfg (default Tse\Test Environment_ver90.tse)
+    m_tse = re.search(rb'<VFileName[^>]+>\s*1\s*"([^"]+\.tse)"', orig_cfg_bytes, re.I)
+    if not m_tse:
+        raise RuntimeError(f"无法在 {base_cfg.name} 中找到 Test Environment (.tse) 引用")
+    orig_tse_rel = m_tse.group(1).decode("utf-8", errors="ignore")
+    orig_tse_path = proj_dir / orig_tse_rel
+    if not orig_tse_path.is_file():
+        raise FileNotFoundError(f"未找到工程引用的测试环境文件: {orig_tse_path}")
+
+    # 1. Write FDX description XML
+    fdx_xml = proj_dir / _RUNNER_FDX_NAME
+    fdx_xml.write_text(_build_fdx_description_xml(), encoding="utf-8")
+
+    # 2. Write single-testcase FBL test XML (prevents any destructive/factory case from ever running)
+    runner_test_xml = proj_dir / "Tse" / _RUNNER_XML_REL
+    runner_test_xml.parent.mkdir(parents=True, exist_ok=True)
+    runner_test_xml.write_text(_build_single_case_test_xml(group_name, testcase_name), encoding="utf-8")
+
+    # 3. Derive .tse pointing to the single-testcase XML and clearing disabled Exec_Flags
+    orig_tse_bytes = orig_tse_path.read_bytes()
+    new_tse_bytes = orig_tse_bytes.replace(b'"xml\\FBLtest.xml"', f'"{_RUNNER_XML_REL}"'.encode("ascii"))
+    runner_test_xml_bytes = str(runner_test_xml).encode("utf-8")
+    new_tse_bytes = re.sub(
+        rb'[^\r\n"]*Tse\\xml\\FBLtest\.xml',
+        lambda _m: runner_test_xml_bytes,
+        new_tse_bytes,
+    )
+    # Strip the entire "< 0 0 Flash Test ... >" Exec_Flags override tree (Vector CANoe default
+    # when empty is 100% enabled for every testcase in _FBL_AutoTool_Test.xml)
+    new_tse_bytes = re.sub(
+        rb'< 0 0 Flash Test\r?\n(?:(?!End_Of_Testcase_Exec_Flags)[\s\S])*?(?=End_Of_Testcase_Exec_Flags(?:_W)?\b)',
+        lambda _m: b'',
+        new_tse_bytes,
+    )
+    runner_tse = proj_dir / _RUNNER_TSE_REL
+    runner_tse.write_bytes(new_tse_bytes)
+
+    # 4. Derive .cfg enabling FDX on dedicated port & pointing to derived .tse
+    hil_pattern = re.compile(
+        rb'VHILInterfaceMgrAnlyz 2 Begin_Of_Object\r?\n.*?End_Of_Object VHILInterfaceMgrAnlyz 2',
+        re.S,
+    )
+    if not hil_pattern.search(orig_cfg_bytes):
+        raise RuntimeError(f"无法在 {base_cfg.name} 中定位 FDX 配置段 (VHILInterfaceMgrAnlyz)")
+    new_hil = (
+        f'VHILInterfaceMgrAnlyz 2 Begin_Of_Object\r\n'
+        f'5\r\n'
+        f'1\r\n'
+        f'<VFileName V9 QL> 1 "{_RUNNER_FDX_NAME}" \r\n'
+        f'1\r\n'
+        f'1\r\n'
+        f'{int(fdx_port)}\r\n'
+        f'0\r\n'
+        f'3030\r\n'
+        f'1\r\n'
+        f'End_Of_Object VHILInterfaceMgrAnlyz 2'
+    ).encode("ascii")
+    new_cfg_bytes = hil_pattern.sub(lambda _m: new_hil, orig_cfg_bytes, count=1)
+    new_cfg_bytes = new_cfg_bytes.replace(
+        f'"{orig_tse_rel}"'.encode("utf-8"),
+        f'"{_RUNNER_TSE_REL}"'.encode("ascii"),
+    )
+
+    runner_cfg = proj_dir / _RUNNER_CFG_NAME
+    runner_cfg.write_bytes(new_cfg_bytes)
+
+    return RunnerArtifacts(
+        project_dir=proj_dir,
+        runner_cfg=runner_cfg,
+        fdx_xml=fdx_xml,
+        runner_tse=runner_tse,
+        runner_test_xml=runner_test_xml,
+        fdx_port=int(fdx_port),
+    )
+
+
+class FdxClient:
+    """Minimal CANoe FDX v2.0 UDP client (stdlib only, zero COM)."""
+
+    def __init__(self, port: int = DEFAULT_FDX_PORT, host: str = "127.0.0.1") -> None:
+        self.host = host
+        self.port = int(port)
+
+    @staticmethod
+    def _pack_datagram(cmds: List[bytes]) -> bytes:
+        hdr = struct.pack("<QBBHHBB", _FDX_SIGNATURE, 2, 0, len(cmds), _FDX_SEQ_UNUSED, 0, 0)
+        return hdr + b"".join(cmds)
+
+    @staticmethod
+    def _parse_datagram(data: bytes) -> List[Tuple[int, bytes]]:
+        if len(data) < 16:
+            return []
+        sig, _maj, _min, ncmd, _seq, _flags, _res = struct.unpack_from("<QBBHHBB", data, 0)
+        if sig != _FDX_SIGNATURE:
+            return []
+        off = 16
+        out: List[Tuple[int, bytes]] = []
+        for _ in range(ncmd):
+            if off + 4 > len(data):
+                break
+            csize, ccode = struct.unpack_from("<HH", data, off)
+            if csize < 4 or off + csize > len(data):
+                break
+            out.append((ccode, data[off + 4: off + csize]))
+            off += csize
+        return out
+
+    def _transact(self, cmds: List[bytes], want_code: Optional[int], timeout: float = 1.2) -> Optional[bytes]:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(timeout)
+            sock.sendto(self._pack_datagram(cmds), (self.host, self.port))
+            if want_code is None:
+                return None
+            deadline = time.perf_counter() + timeout
+            while True:
+                rem = deadline - time.perf_counter()
+                if rem <= 0:
+                    raise socket.timeout("FDX response timeout")
+                sock.settimeout(rem)
+                data, _ = sock.recvfrom(4096)
+                for code, body in self._parse_datagram(data):
+                    if code == want_code:
+                        return body
+                    if code == _CMD_DATA_ERROR and len(body) >= 4:
+                        gid, err_code = struct.unpack_from("<HH", body, 0)
+                        raise RuntimeError(f"FDX DataError (groupID={gid}, errorCode={err_code})")
+
+    def get_measurement_state(self, timeout: float = 0.8) -> Optional[int]:
+        """Returns 1=NotRunning, 2=PreStart, 3=Running, 4=Stop, or None if unreachable."""
+        try:
+            body = self._transact([struct.pack("<HH", 4, _CMD_STATUS_REQUEST)], want_code=_CMD_STATUS, timeout=timeout)
+            return int(body[0]) if body else None
+        except (socket.timeout, ConnectionResetError, OSError):
+            return None
+
+    def send_start(self) -> None:
+        self._transact([struct.pack("<HH", 4, _CMD_START)], want_code=None)
+
+    def send_stop(self) -> None:
+        self._transact([struct.pack("<HH", 4, _CMD_STOP)], want_code=None)
+
+    def write_group(self, group_id: int, payload: bytes) -> None:
+        cmd = struct.pack("<HHHH", 8 + len(payload), _CMD_DATA_EXCHANGE, int(group_id), len(payload)) + payload
+        self._transact([cmd], want_code=None)
+
+    def read_group(self, group_id: int, timeout: float = 1.5) -> bytes:
+        cmd = struct.pack("<HHH", 6, _CMD_DATA_REQUEST, int(group_id))
+        body = self._transact([cmd], want_code=_CMD_DATA_EXCHANGE, timeout=timeout)
+        if not body or len(body) < 4:
+            raise RuntimeError(f"FDX 读取数据组 {group_id} 返回空数据")
+        resp_gid, dsize = struct.unpack_from("<HH", body, 0)
+        if resp_gid != int(group_id):
+            raise RuntimeError(f"FDX 返回组号不匹配: 期望={group_id}, 实际={resp_gid}")
+        return body[4: 4 + dsize]
+
+
+def _pack_fixed_utf8(text: str, size: int) -> bytes:
+    raw = (text or "").encode("utf-8")[: size - 1]
+    return raw + b"\x00" * (size - len(raw))
+
+
+def _unpack_cstr_utf8(raw: bytes) -> str:
+    return raw.split(b"\x00", 1)[0].decode("utf-8", errors="replace")
+
+
+_WM_CLOSE = 0x0010
+_BM_CLICK = 0x00F5
+
+
+def _pid_has_loaded_cfg_window(target_pid: int) -> bool:
+    """Returns True once target_pid's main window displays a loaded .cfg title."""
+    try:
+        user32 = ctypes.windll.user32
+        found = False
+
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        def _cb(hwnd, _lp):
+            nonlocal found
+            pid = ctypes.c_ulong(0)
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value == target_pid and user32.IsWindowVisible(hwnd):
+                buf = ctypes.create_unicode_buffer(256)
+                user32.GetWindowTextW(hwnd, buf, 256)
+                if ".cfg" in buf.value.lower():
+                    found = True
+                    return False
+            return True
+
+        user32.EnumWindows(_cb, 0)
+        return found
+    except Exception:
         return True
-    txt = str(exc)
-    return ("-2147221005" in txt) or ("-2147221164" in txt) or ("无效的类字符串" in txt) or ("没有注册类" in txt)
 
 
-def _same_cfg_path(path_a: str, path_b: str) -> bool:
-    if not path_a or not path_b:
-        return False
-    return os.path.normcase(os.path.abspath(path_a)) == os.path.normcase(os.path.abspath(path_b))
+def _dismiss_canoe_startup_dialogs(target_pid: int) -> List[str]:
+    """Auto-accepts known benign CANoe modal dialogs (DISCLAIMER / System Info) strictly on target_pid."""
+    dismissed: List[str] = []
+    try:
+        user32 = ctypes.windll.user32
+
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        def _cb(hwnd, _lp):
+            pid = ctypes.c_ulong(0)
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value != target_pid or not user32.IsWindowVisible(hwnd):
+                return True
+            cbuf = ctypes.create_unicode_buffer(64)
+            tbuf = ctypes.create_unicode_buffer(256)
+            user32.GetClassNameW(hwnd, cbuf, 64)
+            user32.GetWindowTextW(hwnd, tbuf, 256)
+            if cbuf.value != "#32770":
+                return True
+            title = tbuf.value.strip()
+            if title not in ("DISCLAIMER", "System Info"):
+                return True
+
+            accept_hwnd = None
+            dontshow_hwnd = None
+
+            @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+            def _ccb(chwnd, _clp):
+                nonlocal accept_hwnd, dontshow_hwnd
+                cc = ctypes.create_unicode_buffer(64)
+                ct = ctypes.create_unicode_buffer(256)
+                user32.GetClassNameW(chwnd, cc, 64)
+                user32.GetWindowTextW(chwnd, ct, 256)
+                if cc.value == "Button":
+                    txt = ct.value.strip()
+                    if "Do not show" in txt or "Hide all messages" in txt:
+                        dontshow_hwnd = chwnd
+                    elif txt in ("I accept", "&I accept", "OK", "&OK"):
+                        accept_hwnd = chwnd
+                return True
+
+            user32.EnumChildWindows(hwnd, _ccb, 0)
+            if accept_hwnd:
+                if dontshow_hwnd and title == "DISCLAIMER":
+                    user32.PostMessageW(dontshow_hwnd, _BM_CLICK, 0, 0)
+                    time.sleep(0.08)
+                user32.PostMessageW(accept_hwnd, _BM_CLICK, 0, 0)
+                dismissed.append(title)
+            return True
+
+        user32.EnumWindows(_cb, 0)
+    except Exception:
+        pass
+    return dismissed
+
+
+def _post_wm_close_to_pid(target_pid: int) -> None:
+    try:
+        user32 = ctypes.windll.user32
+
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        def _cb(hwnd, _lp):
+            pid = ctypes.c_ulong(0)
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value == target_pid and user32.IsWindowVisible(hwnd):
+                user32.PostMessageW(hwnd, _WM_CLOSE, 0, 0)
+            return True
+
+        user32.EnumWindows(_cb, 0)
+    except Exception:
+        pass
 
 
 class CanoeFblDriver:
-    """Controls CANoe 16 COM for FBL_onCAN_V2.2.1-DRE without modifying customer .cfg."""
+    """Manages an isolated `/m FBL_AutoTool` CANoe 16 instance over FDX UDP.
 
-    def __init__(self, log_cb: Optional[Callable[[str], None]] = None) -> None:
-        self.app: Any = None
+    Never interacts with any other CANoe process open on the same machine.
+    """
+
+    def __init__(
+        self,
+        *,
+        fdx_port: int = DEFAULT_FDX_PORT,
+        log_cb: Optional[Callable[[str], None]] = None,
+    ) -> None:
+        self.fdx_port = int(fdx_port)
+        self.fdx = FdxClient(port=self.fdx_port)
         self._log_cb = log_cb
+        self._proc: Optional[subprocess.Popen] = None
+        self._artifacts: Optional[RunnerArtifacts] = None
+        self._active_channel_hw: Optional[Tuple[int, int, int]] = None
+        self._active_base_cfg: str = ""
+        self._last_ctrl_ints: Tuple[int, int, int] = (0x772, 0x77A, 1)
 
     def _log(self, msg: str) -> None:
         if self._log_cb:
             self._log_cb(msg)
 
-    def _dispatch_with_fallback(self) -> Tuple[Any, str]:
-        not_reg_errors: List[Exception] = []
-        last_exc: Optional[Exception] = None
-        for prog_id in _CANOE_PROGIDS:
-            try:
-                app = win32com.client.dynamic.Dispatch(prog_id)
-                return app, prog_id
-            except Exception as exc:
-                last_exc = exc
-                if _is_com_not_registered_exc(exc):
-                    not_reg_errors.append(exc)
-                    continue
-                raise
-        if not_reg_errors and len(not_reg_errors) == len(_CANOE_PROGIDS):
-            reg_exe = find_register_components_exe()
-            hint = (
-                f"请先关闭 CANoe，右键以管理员身份运行以下程序完成 COM 注册：\n{reg_exe}"
-                if reg_exe
-                else "请先关闭 CANoe，找到 CANoe 安装目录 Exec64\\RegisterComponents.exe 并以管理员身份运行一次。"
-            )
-            raise CanoeComNotRegisteredError(
-                f"当前电脑的 CANoe COM 组件未在 Windows 注册表中注册 (0x800401F3)。\n{hint}",
-                register_exe=reg_exe,
-            )
-        raise RuntimeError(str(last_exc))
+    @property
+    def managed_pid(self) -> Optional[int]:
+        if self._proc is not None and self._proc.poll() is None:
+            return int(self._proc.pid)
+        return None
 
-    def connect(
-        self,
-        cfg_path: Optional[str] = None,
-        retries: int = 3,
-        *,
-        allow_launch: bool = True,
-        allow_switch_confirm_cb: Optional[Callable[[str], bool]] = None,
-    ) -> Dict[str, Any]:
-        """Connects to CANoe 16 with multi-instance safety & COM registration diagnostics.
+    def ping_status(self) -> Dict[str, Any]:
+        """Non-intrusive FDX status check; never launches or touches other CANoe instances."""
+        state = self.fdx.get_measurement_state(timeout=0.5)
+        all_procs = list_running_canoe_processes()
+        my_pid = self.managed_pid
+        other_cnt = sum(1 for p in all_procs if p["pid"] != my_pid)
+        return {
+            "connected": state is not None,
+            "running": state in (STATE_PRE_START, STATE_RUNNING),
+            "state": state,
+            "managed_pid": my_pid,
+            "other_canoe_count": other_cnt,
+            "fdx_port": self.fdx_port,
+        }
 
-        - Never silently overwrites another open CANoe project (e.g. Simulation).
-        - If allow_launch=False and no CANoe process exists, raises CanoeNotRunningError
-          without launching a new CANoe process.
-        """
-        running_procs = list_running_canoe_processes()
-        if not allow_launch and not running_procs:
-            raise CanoeNotRunningError("未检测到正在运行的 CANoe 16 实例，请先打开 CANoe 并加载 FBL 工程。")
-
-        last_exc: Optional[Exception] = None
-        for attempt in range(1, max(1, retries) + 1):
-            try:
-                self.app, used_prog_id = self._dispatch_with_fallback()
-                ver = str(getattr(self.app.Version, "FullName", self.app.Version))
-                cur_cfg = str(getattr(self.app.Configuration, "FullName", "") or "")
-                running = bool(self.app.Measurement.Running)
-                proc_cnt = len(list_running_canoe_processes())
-                self._log(
-                    f"[CANoe] COM 连接成功 ({used_prog_id}): {ver} | "
-                    f"工程={os.path.basename(cur_cfg) if cur_cfg else '未加载'} | Running={running} | 进程数={proc_cnt}"
-                )
-
-                if cfg_path:
-                    target = os.path.abspath(cfg_path)
-                    if not os.path.isfile(target):
-                        raise FileNotFoundError(f"CANoe 工程文件不存在: {target}")
-                    if cur_cfg and not _same_cfg_path(cur_cfg, target):
-                        cur_name = os.path.basename(cur_cfg)
-                        tgt_name = os.path.basename(target)
-                        if proc_cnt >= 2:
-                            raise CanoeMultiInstanceConflictError(
-                                f"检测到本机同时打开了 {proc_cnt} 个 CANoe 进程！\n"
-                                f"Windows COM 只能绑定到最早启动的实例（当前为：{cur_name}），"
-                                f"无法自动附着到后打开的 {tgt_name}，为保护您的仿真工程已禁止强制覆盖。\n\n"
-                                f"解决方法：\n"
-                                f"  1) 关闭其他 CANoe 窗口，只保留 {tgt_name}；或\n"
-                                f"  2) 若需多开共存，请【先打开 {tgt_name} 作为第一个启动的 CANoe】，"
-                                f"再打开其他仿真工程即可互不干扰。"
-                            )
-                        # Single non-FBL CANoe open -> never overwrite silently without user confirmation
-                        confirm_msg = (
-                            f"当前已打开的 CANoe 加载的是其他工程：\n  {cur_cfg}\n\n"
-                            f"而本刷写工具目标工程为：\n  {target}\n\n"
-                            "是否允许停止当前测量并切换加载上述 FBL 工程？\n"
-                            "（点【否】将取消本次操作，不会改动您当前的 CANoe 工程）"
-                        )
-                        if allow_switch_confirm_cb is None or not allow_switch_confirm_cb(confirm_msg):
-                            raise InterruptedError(f"用户拒绝覆盖当前打开的 CANoe 工程 ({cur_name})，已取消操作")
-                        if running:
-                            self.ensure_measurement_stopped()
-                        self._log(f"[CANoe] 经用户确认，切换加载 FBL 工程: {target}")
-                        self.app.Open(target)
-                        time.sleep(1.5)
-                        cur_cfg = str(getattr(self.app.Configuration, "FullName", "") or target)
-                    elif not cur_cfg:
-                        cur_name = str(getattr(self.app.Configuration, "Name", "") or "").strip()
-                        if not cur_name:
-                            self._log(f"[CANoe] 当前 CANoe 未加载工程，正在打开: {target}")
-                            self.app.Open(target)
-                            time.sleep(1.5)
-                            cur_cfg = str(getattr(self.app.Configuration, "FullName", "") or target)
-
-                return {
-                    "version": ver,
-                    "cfg_path": cur_cfg,
-                    "running": bool(self.app.Measurement.Running),
-                    "process_count": len(list_running_canoe_processes()),
-                }
-            except (
-                CanoeComNotRegisteredError,
-                CanoeNotRunningError,
-                CanoeMultiInstanceConflictError,
-                FileNotFoundError,
-                InterruptedError,
-            ):
-                raise
-            except Exception as exc:
-                last_exc = exc
-                if attempt < retries:
-                    time.sleep(0.8)
-        raise RuntimeError(
-            f"连接 CANoe COM 失败（请确认已手动打开 CANoe 16 并与本工具权限一致）: {last_exc}"
-        )
-
-    def sync_channel_mapping(self, vector_channel: int) -> Tuple[bool, str]:
-        """Syncs the selected physical Vector channel to CANoe's CAN 1 Application Channel Mapping."""
+    def sync_channel_mapping(self, vector_channel: int) -> Tuple[bool, Optional[Tuple[int, int, int]], str]:
+        """Maps selected physical Vector channel ONLY to isolated app `'FBL_AutoTool'` CAN 1."""
         hw = get_channel_hw_info(vector_channel)
         if not hw or int(hw.get("hw_type", 0)) <= 0:
-            return False, f"未找到 Vector 通道 CH{vector_channel} 的有效硬件信息，跳过自动通道同步"
+            return False, None, f"未找到 Vector 通道 CH{vector_channel} 的有效硬件信息，跳过自动同步"
 
-        mapping_name = "CANoe"
-        if self.app is not None:
-            try:
-                cm = str(getattr(self.app, "ChannelMappingName", "") or "").strip()
-                if cm:
-                    mapping_name = cm
-            except Exception:
-                pass
-
+        hw_tuple = (int(hw["hw_type"]), int(hw["hw_index"]), int(hw["hw_channel"]))
         ok, msg = sync_vector_appl_config(
-            app_name=mapping_name,
-            app_channel=0,  # FBL_test_ver100_v16.cfg uses CAN 1 (0-based index 0)
-            hw_type=int(hw["hw_type"]),
-            hw_index=int(hw["hw_index"]),
-            hw_channel=int(hw["hw_channel"]),
+            app_name=CANOE_FBL_APP_NAME,
+            app_channel=0,
+            hw_type=hw_tuple[0],
+            hw_index=hw_tuple[1],
+            hw_channel=hw_tuple[2],
         )
         if ok:
-            self._log(f"[CANoe] 通道同步成功 ✓: {hw['name']} -> {mapping_name} CAN 1")
+            self._log(f"[FBL-CANoe] 专属通道映射已同步 ✓: {hw['name']} -> {CANOE_FBL_APP_NAME} CAN 1（不影响其他 CANoe）")
         else:
-            self._log(f"[CANoe][告警] 自动同步通道至 {mapping_name} CAN 1 未成功（请核对 CANoe Hardware 通道映射）: {msg}")
-        return ok, msg
+            self._log(f"[FBL-CANoe][告警] 同步通道映射失败: {msg}")
+        return ok, hw_tuple if ok else None, msg
 
-    def get_status(self) -> Dict[str, Any]:
-        if self.app is None:
-            return {"connected": False, "running": False, "cfg_path": ""}
-        try:
-            return {
-                "connected": True,
-                "running": bool(self.app.Measurement.Running),
-                "cfg_path": str(getattr(self.app.Configuration, "FullName", "") or ""),
-                "version": str(getattr(self.app.Version, "FullName", "")),
-            }
-        except Exception:
-            return {"connected": False, "running": False, "cfg_path": ""}
+    def ensure_fbl_instance(
+        self,
+        *,
+        cfg_path: str,
+        vector_channel: int,
+        auto_sync_channel: bool = True,
+        canoe_exe_path: str = "",
+        group_name: str = "正向刷写",
+        testcase_name: str = "Case_NormalFlash",
+        boot_timeout_sec: float = 120.0,
+    ) -> Dict[str, Any]:
+        """Ensures our dedicated `/m FBL_AutoTool` FDX CANoe instance is running and ready.
+
+        - Completely coexists with any other CANoe instances already open on the desktop.
+        - Restarts ONLY our own managed FBL PID if the selected hardware channel changed.
+        """
+        new_hw: Optional[Tuple[int, int, int]] = None
+        if auto_sync_channel:
+            ok, new_hw, _ = self.sync_channel_mapping(vector_channel)
+            if not ok:
+                new_hw = None
+
+        cur_state = self.fdx.get_measurement_state(timeout=0.5)
+        abs_cfg = os.path.abspath(cfg_path)
+        need_relaunch = False
+
+        if cur_state is not None:
+            # Reuse existing FBL FDX instance unless channel or base cfg changed
+            if new_hw is not None and self._active_channel_hw is not None and new_hw != self._active_channel_hw:
+                self._log("[FBL-CANoe] 检测到刷写物理通道已变更，重启专属 FBL 实例使新通道映射生效...")
+                need_relaunch = True
+            elif self._active_base_cfg and os.path.normcase(self._active_base_cfg) != os.path.normcase(abs_cfg):
+                self._log("[FBL-CANoe] 检测到 FBL 工程路径已变更，重启专属 FBL 实例...")
+                need_relaunch = True
+            else:
+                self._log(f"[FBL-CANoe] 已复用到正在运行的专属 FBL 实例 (FDX 127.0.0.1:{self.fdx_port}, state={cur_state})")
+                return self.ping_status()
+
+        if need_relaunch:
+            self.shutdown_managed_instance(cleanup_files=False)
+
+        exe = find_canoe_exe(canoe_exe_path)
+        if not exe:
+            raise FileNotFoundError(
+                "未找到 CANoe64.exe，请在「高级与通讯设置」确认已安装 Vector CANoe 16。"
+            )
+
+        self._artifacts = prepare_fdx_runner_files(
+            abs_cfg,
+            fdx_port=self.fdx_port,
+            group_name=group_name,
+            testcase_name=testcase_name,
+        )
+        other_cnt = len(list_running_canoe_processes())
+        coexist_note = f"（检测到 {other_cnt} 个其他 CANoe 工程已打开，将完全隔离共存、绝不干扰）" if other_cnt else ""
+        self._log(f"[FBL-CANoe] 正在启动专属 FBL 实例 (/m {CANOE_FBL_APP_NAME}, FDX:{self.fdx_port})...{coexist_note}")
+
+        self._proc = subprocess.Popen(
+            [exe, "/f", str(self._artifacts.runner_cfg), "/m", CANOE_FBL_APP_NAME],
+            cwd=str(Path(exe).parent),
+        )
+        self._active_channel_hw = new_hw
+        self._active_base_cfg = abs_cfg
+        self._log(f"[FBL-CANoe] 专属进程已拉起 (PID={self._proc.pid})，等待 FDX 就绪...")
+
+        t0 = time.perf_counter()
+        last_heartbeat = 0
+        fdx_first_seen_t: Optional[float] = None
+        while time.perf_counter() - t0 < boot_timeout_sec:
+            if self._proc.poll() is not None:
+                raise RuntimeError(
+                    f"专属 FBL CANoe 进程 (PID={self._proc.pid}) 意外退出 (code={self._proc.returncode})，"
+                    "请检查 CANoe License 或硬件连接。"
+                )
+            for dlg in _dismiss_canoe_startup_dialogs(self._proc.pid):
+                self._log(f"[FBL-CANoe] 已自动确认启动弹窗: {dlg}")
+            st = self.fdx.get_measurement_state(timeout=0.7)
+            if st is not None:
+                if fdx_first_seen_t is None:
+                    fdx_first_seen_t = time.perf_counter()
+                # Wait until .cfg main window finishes loading (not still on splash screen)
+                if _pid_has_loaded_cfg_window(self._proc.pid) or (time.perf_counter() - fdx_first_seen_t >= 6.0):
+                    time.sleep(0.8)
+                    self._log(f"[FBL-CANoe] 专属 FBL 实例 FDX 就绪 ✓（耗时 {time.perf_counter() - t0:.1f}s, state={st}）")
+                    return self.ping_status()
+            elapsed_int = int(time.perf_counter() - t0)
+            if elapsed_int >= last_heartbeat + 10:
+                last_heartbeat = elapsed_int
+                self._log(f"[FBL-CANoe] 专属 FBL CANoe 正在加载工程与校验 License... ({elapsed_int}s)")
+            time.sleep(0.5)
+
+        raise TimeoutError(
+            f"等待专属 FBL CANoe (PID={self._proc.pid}, FDX:{self.fdx_port}) 就绪超时 ({boot_timeout_sec:.0f}s)，"
+            "请查看 FBL CANoe 窗口是否弹出确认对话框。"
+        )
 
     def ensure_measurement_stopped(self, timeout_sec: float = 15.0, cooldown_sec: float = 0.5) -> None:
-        if self.app is None:
+        st = self.fdx.get_measurement_state(timeout=0.6)
+        if st is None or st == STATE_NOT_RUNNING:
             return
-        if not bool(self.app.Measurement.Running):
-            return
-        self._log("[CANoe] 正在停止 Measurement 以释放硬件通道...")
-        self.app.Measurement.Stop()
+        self._log("[FBL-CANoe] 正在停止专属 FBL Measurement 以释放硬件通道...")
+        self.fdx.send_stop()
         deadline = time.perf_counter() + timeout_sec
         while time.perf_counter() < deadline:
-            if not bool(self.app.Measurement.Running):
+            st = self.fdx.get_measurement_state(timeout=0.8)
+            if st is None or st == STATE_NOT_RUNNING:
                 time.sleep(cooldown_sec)
-                self._log("[CANoe] Measurement 已完全停止 ✓")
-                return
-            time.sleep(0.2)
-        raise TimeoutError(f"等待 CANoe Measurement 停止超时 ({timeout_sec}s)")
-
-    def ensure_measurement_running(self, timeout_sec: float = 25.0) -> None:
-        if self.app is None:
-            raise RuntimeError("CANoe 未连接")
-        if bool(self.app.Measurement.Running):
-            return
-        self._log("[CANoe] 正在启动 Measurement...")
-        self.app.Measurement.Start()
-        deadline = time.perf_counter() + timeout_sec
-        while time.perf_counter() < deadline:
-            if bool(self.app.Measurement.Running):
-                time.sleep(1.0)  # Let CAPL / TestModule finish OnStart init
-                self._log("[CANoe] Measurement 已启动 ✓")
+                self._log("[FBL-CANoe] 专属 FBL Measurement 已完全停止 ✓")
                 return
             time.sleep(0.25)
-        raise TimeoutError(f"等待 CANoe Measurement 启动超时 ({timeout_sec}s)，请检查 CANoe Write 窗口报错")
+        raise TimeoutError(f"等待 FBL CANoe Measurement 停止超时 ({timeout_sec}s)")
 
-    # ── SysVar configuration & read-back verification ────────────────────
+    def ensure_measurement_running(self, timeout_sec: float = 30.0) -> None:
+        st = self.fdx.get_measurement_state(timeout=0.8)
+        if st is None:
+            raise RuntimeError(f"专属 FBL CANoe FDX (127.0.0.1:{self.fdx_port}) 未就绪")
+        if st == STATE_RUNNING:
+            return
+        self._log("[FBL-CANoe] 正在通过 FDX 启动 Measurement...")
+        self.fdx.send_start()
+        last_start_t = time.perf_counter()
+        deadline = last_start_t + timeout_sec
+        while time.perf_counter() < deadline:
+            if self.managed_pid is not None:
+                _dismiss_canoe_startup_dialogs(self.managed_pid)
+            st = self.fdx.get_measurement_state(timeout=0.8)
+            if st == STATE_RUNNING:
+                time.sleep(1.0)  # Let CAPL & 0x54F NM frame settle
+                self._log("[FBL-CANoe] Measurement 已启动 ✓")
+                return
+            # Re-send Start if CANoe was still finishing cfg init when first Start arrived
+            if st == STATE_NOT_RUNNING and (time.perf_counter() - last_start_t) >= 4.0:
+                self.fdx.send_start()
+                last_start_t = time.perf_counter()
+            time.sleep(0.3)
+        raise TimeoutError(f"等待 FBL CANoe Measurement 启动超时 ({timeout_sec}s)，请查看 FBL CANoe Write 窗口")
 
-    def _get_diag_var(self, name: str) -> Any:
-        ns = self.app.System.Namespaces("diagnostic")
-        return ns.Variables(name)
-
-    def read_progress(self) -> int:
-        try:
-            return int(self._get_diag_var("FBLProgress").Value)
-        except Exception:
-            return 0
+    # ── FDX SysVar write & read-back verification ────────────────────────
 
     def configure_fbl_sysvars(
         self,
@@ -400,124 +742,64 @@ class CanoeFblDriver:
         app_path: str,
         security_dll_path: str,
     ) -> None:
-        """Writes diagnostic::* SysVars and verifies every value via COM read-back."""
-        targets: Dict[str, Any] = {
-            "RequestID": int(request_id),
-            "ResponseID": int(response_id),
-            "CANtype": int(can_type),
-            "FlashDriverFile": os.path.abspath(flash_driver_path),
-            "SecurityFile": os.path.abspath(security_dll_path),
-            "AppFile_1": os.path.abspath(app_path),
-            "AppFile_2": "",
-            "AppFile_3": "",
-            "AppFile_4": "",
-            "AppFile_5": "",
-            "AppFile_6": "",
-        }
-        for name, val in targets.items():
-            var = self._get_diag_var(name)
-            var.Value = val
+        """Writes diagnostic::* SysVars via FDX and verifies every field via FDX DataRequest."""
+        req_id = int(request_id)
+        resp_id = int(response_id)
+        ct = int(can_type)
+        self._last_ctrl_ints = (req_id, resp_id, ct)
 
-        time.sleep(0.15)
+        abs_drv = os.path.abspath(flash_driver_path)
+        abs_sec = os.path.abspath(security_dll_path)
+        abs_app = os.path.abspath(app_path)
+
+        self.fdx.write_group(_GROUP_CTRL, struct.pack("<iiiiii", req_id, resp_id, ct, 0, 0, 0))
+        self.fdx.write_group(_GROUP_DRV, _pack_fixed_utf8(abs_drv, 512))
+        self.fdx.write_group(_GROUP_SEC, _pack_fixed_utf8(abs_sec, 512))
+        self.fdx.write_group(_GROUP_APP1, _pack_fixed_utf8(abs_app, 512))
+        self.fdx.write_group(_GROUP_CLEAR, b"\x00" * 80)
+        time.sleep(0.25)
+
         mismatches: List[str] = []
-        for name, expected in targets.items():
-            actual = self._get_diag_var(name).Value
-            if isinstance(expected, int):
-                if int(actual) != expected:
-                    mismatches.append(f"{name}: 期望={expected}, 实际={actual}")
-            else:
-                if str(actual or "").strip().lower() != str(expected).strip().lower():
-                    mismatches.append(f"{name}: 期望={expected!r}, 实际={actual!r}")
+        raw_ctrl = self.fdx.read_group(_GROUP_CTRL)
+        rb_req, rb_resp, rb_ct, _fs, _prog, _led = struct.unpack_from("<iiiiii", raw_ctrl, 0)
+        if (rb_req, rb_resp, rb_ct) != (req_id, resp_id, ct):
+            mismatches.append(f"控制参数期望=({req_id:#x},{resp_id:#x},{ct}), 实际=({rb_req:#x},{rb_resp:#x},{rb_ct})")
+
+        for gid, label, exp in (
+            (_GROUP_DRV, "FlashDriverFile", abs_drv),
+            (_GROUP_SEC, "SecurityFile", abs_sec),
+            (_GROUP_APP1, "AppFile_1", abs_app),
+        ):
+            actual = _unpack_cstr_utf8(self.fdx.read_group(gid))
+            if actual.strip().lower() != exp.strip().lower():
+                mismatches.append(f"{label}: 期望={exp!r}, 实际={actual!r}")
 
         if mismatches:
-            raise RuntimeError("CANoe 系统变量回读校验不一致: " + "; ".join(mismatches))
+            raise RuntimeError("FDX 系统变量回读校验不一致: " + "; ".join(mismatches))
 
         self._log(
-            f"[CANoe] 系统变量写入并回读确认 ✓ | Req=0x{request_id:03X}, Resp=0x{response_id:03X}, "
-            f"CANtype={can_type}, App={os.path.basename(app_path)}"
+            f"[FBL-CANoe] FDX 系统变量写入并回读确认 ✓ | Req=0x{req_id:03X}, Resp=0x{resp_id:03X}, "
+            f"CANtype={ct}, App={os.path.basename(abs_app)}"
         )
 
-    # ── TestModule lookup & two-level Sequence selection ─────────────────
+    def read_progress(self) -> int:
+        try:
+            raw_ctrl = self.fdx.read_group(_GROUP_CTRL, timeout=0.8)
+            _req, _resp, _ct, _fs, prog, _led = struct.unpack_from("<iiiiii", raw_ctrl, 0)
+            return int(prog)
+        except Exception:
+            return 0
 
-    def find_fbl_test_module(self) -> Any:
-        if self.app is None:
-            raise RuntimeError("CANoe 未连接")
-        envs = self.app.Configuration.TestSetup.TestEnvironments
-        fallback = None
-        for i in range(1, envs.Count + 1):
-            env = envs.Item(i)
-            items = env.Items
-            for j in range(1, items.Count + 1):
-                tm = _wrap_com(items.Item(j))
-                if fallback is None:
-                    fallback = tm
-                try:
-                    full = str(tm.FullName or "")
-                    if full.lower().endswith("fbltest.xml"):
-                        return tm
-                except Exception:
-                    continue
-        if fallback is not None:
-            return fallback
-        raise RuntimeError("未在 CANoe 工程中找到 FBLtest.xml 测试模块")
-
-    def select_single_testcase(self, group_name: str, testcase_name: str) -> Any:
-        """Disables all groups/cases, enables ONLY target group + testcase, and verifies."""
-        tm = self.find_fbl_test_module()
-        seq = tm.Sequence
-        found_group = False
-        found_tc = False
-
-        for i in range(1, seq.Count + 1):
-            grp = _wrap_com(seq.Item(i))
-            g_name = str(grp.Name or "").strip()
-            is_target_grp = (g_name == group_name)
-            # Set group Enabled BEFORE child testcases: setting grp.Enabled = True in CANoe
-            # cascades and re-enables all child testcases inside the group!
-            grp.Enabled = bool(is_target_grp)
-            if is_target_grp:
-                found_group = True
-            sub = grp.Sequence
-            for j in range(1, sub.Count + 1):
-                tc = _wrap_com(sub.Item(j))
-                t_name = str(tc.Name or "").strip()
-                is_target_tc = is_target_grp and (t_name == testcase_name)
-                tc.Enabled = bool(is_target_tc)
-                if is_target_tc:
-                    found_tc = True
-
-        if not found_group or not found_tc:
-            raise RuntimeError(
-                f"未在 FBLtest.xml 中找到目标用例: group='{group_name}', testcase='{testcase_name}'"
-            )
-
-        # Read-back verification
-        enabled_pairs: List[Tuple[str, str]] = []
-        for i in range(1, seq.Count + 1):
-            grp = _wrap_com(seq.Item(i))
-            if bool(grp.Enabled):
-                sub = grp.Sequence
-                for j in range(1, sub.Count + 1):
-                    tc = _wrap_com(sub.Item(j))
-                    if bool(tc.Enabled):
-                        enabled_pairs.append((str(grp.Name), str(tc.Name)))
-
-        if enabled_pairs != [(group_name, testcase_name)]:
-            raise RuntimeError(
-                f"TestModule 勾选回读校验失败！期望=[({group_name}, {testcase_name})], 实际={enabled_pairs}"
-            )
-        self._log(f"[CANoe] TestModule 精准勾选并回读确认 ✓: [{group_name}] -> {testcase_name}")
-        return tm
+    def trigger_flash_start(self) -> None:
+        """Pulses diagnostic::Flash_start 0 -> 1 -> 0 to trigger FBLtest StartOnSysVar."""
+        req_id, resp_id, ct = self._last_ctrl_ints
+        self.fdx.write_group(_GROUP_CTRL, struct.pack("<iiiiii", req_id, resp_id, ct, 0, 0, 0))
+        time.sleep(0.15)
+        self.fdx.write_group(_GROUP_CTRL, struct.pack("<iiiiii", req_id, resp_id, ct, 1, 0, 0))
+        time.sleep(0.35)
+        self.fdx.write_group(_GROUP_CTRL, struct.pack("<iiiiii", req_id, resp_id, ct, 0, 0, 0))
 
     # ── Single flash round execution with 3-source monitoring ────────────
-
-    def _get_report_root(self, cfg_path: str) -> Path:
-        if cfg_path and os.path.isfile(cfg_path):
-            return Path(cfg_path).resolve().parent / "Report"
-        cur = str(getattr(self.app.Configuration, "FullName", "") or "")
-        if cur:
-            return Path(cur).resolve().parent / "Report"
-        raise RuntimeError("无法确定 CANoe Report 目录路径")
 
     @staticmethod
     def _snapshot_report_dirs(report_root: Path) -> Set[str]:
@@ -528,7 +810,6 @@ class CanoeFblDriver:
     def run_single_flash_round(
         self,
         *,
-        tm: Any,
         cfg_path: str,
         round_idx: int,
         total_rounds: int,
@@ -539,31 +820,16 @@ class CanoeFblDriver:
         max_timeout_sec: float = 900.0,
         stall_timeout_sec: float = 210.0,
     ) -> ParsedFblReport:
-        """Starts TestModule and monitors via Report XML + FBLProgress + Measurement guard."""
-        report_root = self._get_report_root(cfg_path)
+        """Triggers FBLtest via FDX Flash_start pulse and monitors via Report XML + FDX status."""
+        report_root = Path(cfg_path).resolve().parent / "Report"
         before_dirs = self._snapshot_report_dirs(report_root)
 
-        # Reset progress indicator for clean UI display (read-only during run)
-        try:
-            self._get_diag_var("FBLProgress").Value = 0
-        except Exception:
-            pass
+        self.trigger_flash_start()
+        self._log(
+            f"[FBL-CANoe] 第 {round_idx}/{total_rounds} 轮刷写已通过 FDX 触发"
+            "（Python 总线句柄已断开，零额外诊断干扰）"
+        )
 
-        # Start TestModule with retry (in case previous round just wrapped up)
-        started = False
-        last_start_err: Optional[Exception] = None
-        for attempt in range(1, 4):
-            try:
-                tm.Start()
-                started = True
-                break
-            except Exception as exc:
-                last_start_err = exc
-                time.sleep(1.2)
-        if not started:
-            raise RuntimeError(f"第 {round_idx}/{total_rounds} 轮启动 TestModule 失败: {last_start_err}")
-
-        self._log(f"[CANoe] 第 {round_idx}/{total_rounds} 轮刷写已启动（Python 总线句柄已断开，零额外诊断干扰）")
         t0 = time.perf_counter()
         last_progress = -1
         last_progress_change_t = t0
@@ -573,16 +839,16 @@ class CanoeFblDriver:
         while True:
             elapsed = time.perf_counter() - t0
             if cancel_event is not None and cancel_event.is_set():
-                self._log(f"[CANoe] 收到停止请求，正在中止第 {round_idx} 轮 TestModule...")
+                self._log(f"[FBL-CANoe] 收到停止请求，正在通过 FDX 中止第 {round_idx} 轮 Measurement...")
                 try:
-                    tm.Stop()
+                    self.fdx.send_stop()
                 except Exception:
                     pass
                 raise InterruptedError("用户手动中止了刷写流程")
 
-            if not bool(self.app.Measurement.Running):
-                # CAPL calls stop() on fatal BeforeTest errors (e.g. PartNumber/no-response),
-                # which also flushes a final XML report. Wait briefly and parse it if present.
+            st = self.fdx.get_measurement_state(timeout=0.8)
+            if st != STATE_RUNNING:
+                # CAPL calls stop() on fatal BeforeTest errors and still flushes a final XML report
                 grace_deadline = time.perf_counter() + 2.5
                 while time.perf_counter() < grace_deadline:
                     if report_root.is_dir():
@@ -591,16 +857,19 @@ class CanoeFblDriver:
                         if new_dirs:
                             xml_path = report_root / new_dirs[-1] / "GACFBLTest_report.xml"
                             if is_report_xml_complete(str(xml_path)):
-                                self._log(f"[CANoe] Measurement 已由脚本停止，已捕获并解析报告: {xml_path.parent.name}")
+                                self._log(f"[FBL-CANoe] Measurement 已由脚本停止，已捕获并解析报告: {xml_path.parent.name}")
                                 return parse_fbl_report_xml(
                                     str(xml_path),
                                     filter_stmin_fail=filter_stmin_fail,
                                     expect_ota_sync=expect_ota_sync,
                                 )
                     time.sleep(0.25)
-                raise RuntimeError("CANoe Measurement 在刷写过程中被停止且未生成完整报告，请查看 CANoe Write 窗口")
+                raise RuntimeError(
+                    f"专属 FBL CANoe Measurement 在刷写过程中停止 (state={st}) 且未生成完整报告，"
+                    "请查看 FBL CANoe Write 窗口。"
+                )
 
-            # Source 1: FBLProgress (read-only COM query)
+            # Source 1: FDX FBLProgress read-only polling
             prog = self.read_progress()
             if prog != last_progress:
                 last_progress = prog
@@ -617,7 +886,6 @@ class CanoeFblDriver:
                     detected_dir = report_root / new_dirs[-1]
                     xml_path = detected_dir / "GACFBLTest_report.xml"
                     if is_report_xml_complete(str(xml_path)):
-                        # Small settle pause so CANoe finishes writing HTML/ASC handles
                         time.sleep(0.6)
                         if progress_cb:
                             progress_cb(100, time.perf_counter() - t0)
@@ -626,7 +894,7 @@ class CanoeFblDriver:
                             filter_stmin_fail=filter_stmin_fail,
                             expect_ota_sync=expect_ota_sync,
                         )
-                        self._log(f"[CANoe] 第 {round_idx}/{total_rounds} 轮报告已落盘: {xml_path.parent.name}")
+                        self._log(f"[FBL-CANoe] 第 {round_idx}/{total_rounds} 轮报告已落盘: {xml_path.parent.name}")
                         return parsed
 
             # Source 3: Stall watchdog & overall timeout
@@ -634,12 +902,12 @@ class CanoeFblDriver:
             if not stall_warned and stall_sec > 90.0 and elapsed > 30.0:
                 stall_warned = True
                 self._log(
-                    f"[CANoe][告警] 进度已停留在 {prog}% 超过 90s（已运行 {elapsed:.0f}s），"
-                    "请关注 CANoe Trace/Write 窗口是否出现异常..."
+                    f"[FBL-CANoe][告警] 进度已停留在 {prog}% 超过 90s（已运行 {elapsed:.0f}s），"
+                    "请关注 FBL CANoe Trace/Write 窗口是否出现异常..."
                 )
             if stall_sec > stall_timeout_sec and elapsed > stall_timeout_sec:
                 try:
-                    tm.Stop()
+                    self.fdx.send_stop()
                 except Exception:
                     pass
                 raise TimeoutError(
@@ -648,9 +916,38 @@ class CanoeFblDriver:
                 )
             if elapsed > max_timeout_sec:
                 try:
-                    tm.Stop()
+                    self.fdx.send_stop()
                 except Exception:
                     pass
                 raise TimeoutError(f"第 {round_idx} 轮刷写总耗时超过 {max_timeout_sec:.0f}s，已中止")
 
             time.sleep(0.5)
+
+    def shutdown_managed_instance(self, *, cleanup_files: bool = True) -> None:
+        """Stops measurement and closes ONLY our managed `/m FBL_AutoTool` PID."""
+        try:
+            self.ensure_measurement_stopped(timeout_sec=8.0, cooldown_sec=0.2)
+        except Exception:
+            pass
+        if self._proc is not None:
+            pid = self._proc.pid
+            if self._proc.poll() is None:
+                _post_wm_close_to_pid(pid)
+                try:
+                    self._proc.wait(timeout=6.0)
+                except Exception:
+                    try:
+                        self._proc.terminate()
+                        self._proc.wait(timeout=4.0)
+                    except Exception:
+                        try:
+                            self._proc.kill()
+                        except Exception:
+                            pass
+                self._log(f"[FBL-CANoe] 已关闭专属 FBL 实例 (PID={pid})，其他 CANoe 工程不受影响")
+            self._proc = None
+        self._active_channel_hw = None
+        self._active_base_cfg = ""
+        if cleanup_files and self._artifacts is not None:
+            self._artifacts.cleanup()
+            self._artifacts = None

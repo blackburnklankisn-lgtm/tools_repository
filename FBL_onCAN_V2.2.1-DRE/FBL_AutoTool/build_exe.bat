@@ -19,7 +19,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [2/2] 正在打包独立发布版 ZCU_FBL_AutoTool.exe ...
+echo [2/2] 正在打包独立发布版 ZCU_FBL_AutoTool.exe（免COM·多开隔离）...
 "%PY_EXE%" -m PyInstaller ^
     --noconfirm ^
     --clean ^
@@ -27,10 +27,8 @@ echo [2/2] 正在打包独立发布版 ZCU_FBL_AutoTool.exe ...
     --name "ZCU_FBL_AutoTool" ^
     --collect-submodules "can.interfaces.vector" ^
     --copy-metadata "python-can" ^
-    --hidden-import "win32com.client" ^
-    --hidden-import "win32com.client.dynamic" ^
-    --hidden-import "pythoncom" ^
-    --hidden-import "pywintypes" ^
+    --exclude-module "win32com" ^
+    --exclude-module "pythoncom" ^
     --exclude-module "numpy" ^
     --exclude-module "scipy" ^
     --exclude-module "matplotlib" ^

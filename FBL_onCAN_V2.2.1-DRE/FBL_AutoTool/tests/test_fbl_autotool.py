@@ -18,9 +18,10 @@ if str(TOOL_DIR) not in sys.path:
 
 import canoe_fbl_driver  # noqa: E402
 from canoe_fbl_driver import (  # noqa: E402
-    CanoeComNotRegisteredError,
+    CANOE_FBL_APP_NAME,
     CanoeFblDriver,
-    CanoeMultiInstanceConflictError,
+    FdxClient,
+    prepare_fdx_runner_files,
 )
 from config_store import (  # noqa: E402
     FLASH_MODES,
@@ -301,41 +302,61 @@ def test_bidirectional_cross_1113_downgrade_requires_dev():
     assert warn_down is not None and "降级/回退" in warn_down and "带 dev" in warn_down
 
 
-def test_canoe_multi_instance_and_com_not_registered_safety():
-    """Verifies multi-CANoe conflict refuses to overwrite other projects and 0x800401F3 is classified."""
-    drv = CanoeFblDriver()
+def test_fdx_protocol_runner_files_and_isolated_channel_sync(tmp_path: Path):
+    """Verifies FDX packet framing, runner config generation without touching original .cfg, and isolated /m app mapping."""
+    # 1) FDX v2.0 datagram roundtrip framing (Status + DataExchange bundled in one reply)
+    import struct
+    cmd_status = struct.pack("<HHBBBBq", 16, 0x0004, 3, 0, 0, 0, 123456)
+    payload = struct.pack("<iiiiii", 0x772, 0x77A, 1, 0, 55, 0)
+    cmd_ex = struct.pack("<HHHH", 8 + len(payload), 0x0005, 10, len(payload)) + payload
+    dgram = FdxClient._pack_datagram([cmd_status, cmd_ex])
+    parsed = FdxClient._parse_datagram(dgram)
+    assert len(parsed) == 2
+    assert parsed[0][0] == 0x0004 and parsed[0][1][0] == 3
+    assert parsed[1][0] == 0x0005 and struct.unpack_from("<iiiiii", parsed[1][1], 4) == (0x772, 0x77A, 1, 0, 55, 0)
 
-    # 1) Multi-instance conflict: 2 CANoe processes running, COM bound to Simulation project
-    fake_app = MagicMock()
-    fake_app.Version.FullName = "Vector CANoe 16.8"
-    fake_app.Configuration.FullName = r"D:\sim\GAC_ZCU_Simulation_16_VT.cfg"
-    fake_app.Measurement.Running = True
-    with patch.object(canoe_fbl_driver, "list_running_canoe_processes", return_value=[{"pid": 1}, {"pid": 2}]), \
-         patch.object(canoe_fbl_driver.win32com.client.dynamic, "Dispatch", return_value=fake_app):
-        with pytest.raises(CanoeMultiInstanceConflictError) as ei:
-            drv.connect(cfg_path=str(REAL_CFG), retries=1, allow_launch=True)
-        assert "GAC_ZCU_Simulation_16_VT.cfg" in str(ei.value)
-        fake_app.Open.assert_not_called()
-        fake_app.Measurement.Stop.assert_not_called()
+    # 2) Runner file generation on a copied mini project preserves original .cfg/.tse bytes 100%
+    proj = tmp_path / "fbl_proj"
+    (proj / "Tse" / "xml").mkdir(parents=True)
+    orig_cfg = proj / "FBL_test_ver100_v16.cfg"
+    orig_tse = proj / "Tse" / "Test Environment_ver90.tse"
+    orig_cfg_bytes = (
+        b'<VFileName V9 QL> 1 "Tse\\Test Environment_ver90.tse" \r\n'
+        b'VHILInterfaceMgrAnlyz 2 Begin_Of_Object\r\n5\r\n0\r\n0\r\n2809\r\n0\r\n3030\r\n1\r\n'
+        b'End_Of_Object VHILInterfaceMgrAnlyz 2\r\n'
+    )
+    orig_tse_bytes = (
+        b'<VFileName V7 QL> 1 "xml\\FBLtest.xml" \r\n'
+        b'D:\\x\\Tse\\xml\\FBLtest.xml\r\n'
+        b'< 0 0 Flash Test\r\n< 1 1 \xe6\xad\xa3\xe5\x90\x91\xe5\x88\xb7\xe5\x86\x99\r\n>\r\n>\r\n'
+        b'End_Of_Testcase_Exec_Flags\r\nVariant:\r\n<VFileName V7 BQL> 1 base=cfg "..\\" \r\n'
+        b'< 0 0 Flash Test\r\n< 1 1 \xe6\xad\xa3\xe5\x90\x91\xe5\x88\xb7\xe5\x86\x99\r\n>\r\n>\r\n'
+        b'End_Of_Testcase_Exec_Flags_W\r\nVariant:\r\n'
+    )
+    orig_cfg.write_bytes(orig_cfg_bytes)
+    orig_tse.write_bytes(orig_tse_bytes)
 
-    # 2) COM not registered (0x800401F3) raises typed CanoeComNotRegisteredError
-    com_err = Exception(-2147221005, "无效的类字符串", None, None)
-    with patch.object(canoe_fbl_driver, "list_running_canoe_processes", return_value=[{"pid": 1}]), \
-         patch.object(canoe_fbl_driver.win32com.client.dynamic, "Dispatch", side_effect=com_err), \
-         patch.object(canoe_fbl_driver, "find_register_components_exe", return_value=r"C:\CANoe\RegisterComponents.exe"):
-        with pytest.raises(CanoeComNotRegisteredError) as ei2:
-            drv.connect(cfg_path=None, retries=1, allow_launch=False)
-        assert ei2.value.register_exe == r"C:\CANoe\RegisterComponents.exe"
+    art = prepare_fdx_runner_files(str(orig_cfg), fdx_port=2899)
+    assert orig_cfg.read_bytes() == orig_cfg_bytes
+    assert orig_tse.read_bytes() == orig_tse_bytes
+    assert art.runner_cfg.is_file() and art.fdx_xml.is_file() and art.runner_tse.is_file() and art.runner_test_xml.is_file()
+    cfg_txt = art.runner_cfg.read_text(encoding="utf-8")
+    assert "2899" in cfg_txt and "_FBL_AutoTool_FDX.xml" in cfg_txt and "_FBL_AutoTool_Env.tse" in cfg_txt
+    tse_txt = art.runner_tse.read_text(encoding="utf-8")
+    assert "< 0 0 Flash Test" not in tse_txt and "End_Of_Testcase_Exec_Flags" in tse_txt and "End_Of_Testcase_Exec_Flags_W" in tse_txt and "Variant:" in tse_txt
+    test_xml_txt = art.runner_test_xml.read_text(encoding="utf-8")
+    assert "Case_NormalFlash" in test_xml_txt and "Case_FlashInFactory" not in test_xml_txt
+    art.cleanup()
+    assert not art.runner_cfg.exists() and not art.fdx_xml.exists()
 
-    # 3) Channel mapping sync delegates to sync_vector_appl_config with CANoe's ChannelMappingName
-    fake_app.ChannelMappingName = "CANoe"
-    drv.app = fake_app
+    # 3) Channel mapping sync targets isolated app_name='FBL_AutoTool' (NEVER modifies user's 'CANoe' app)
+    drv = CanoeFblDriver(fdx_port=2899)
     with patch.object(
         canoe_fbl_driver, "get_channel_hw_info",
-        return_value={"channel_index": 5, "name": "VN5620 Channel 6", "hw_type": 66, "hw_index": 0, "hw_channel": 5},
+        return_value={"channel_index": 10, "name": "VN5620 Channel 6", "hw_type": 66, "hw_index": 0, "hw_channel": 5},
     ), patch.object(canoe_fbl_driver, "sync_vector_appl_config", return_value=(True, "OK")) as mock_sync:
-        ok, _ = drv.sync_channel_mapping(5)
-        assert ok is True
+        ok, hw_tuple, _ = drv.sync_channel_mapping(10)
+        assert ok is True and hw_tuple == (66, 0, 5)
         mock_sync.assert_called_once_with(
-            app_name="CANoe", app_channel=0, hw_type=66, hw_index=0, hw_channel=5
+            app_name=CANOE_FBL_APP_NAME, app_channel=0, hw_type=66, hw_index=0, hw_channel=5
         )

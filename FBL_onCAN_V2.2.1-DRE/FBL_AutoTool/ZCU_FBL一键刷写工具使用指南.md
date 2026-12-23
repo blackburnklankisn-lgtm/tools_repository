@@ -1,7 +1,7 @@
 # ZCU FBL 一键刷写与 ESK 保护工具 — 使用指南
 
 > **适用对象**：ZCU（ZCUD / ZCUP）台架开发、集成测试与实车升级工程师  
-> **工具版本**：v1.1（免 Python 独立发布版，基于客户原版 `FBL_onCAN_V2.2.1-DRE` / `FBL_test_ver100_v16.cfg`）  
+> **工具版本**：v1.2（免 Python · 免 Windows COM · 多开 CANoe 完全隔离版，基于客户原版 `FBL_onCAN_V2.2.1-DRE` / `FBL_test_ver100_v16.cfg`）  
 > **工具目录**：`FBL_onCAN_V2.2.1-DRE\FBL_AutoTool\`
 
 ---
@@ -44,9 +44,9 @@ FBL_onCAN_V2.2.1-DRE\
 
 ### 2.2 运行前提条件
 1. **操作系统**：Windows 10 / 11（64 位）。
-2. **硬件与驱动**：已安装 Vector XL 驱动，VN1630（或其他 Vector CAN-FD 盒）已连接至目标 ZCU 且供电正常。
-3. **CANoe 16**：已安装并激活 Vector CANoe 16。
-4. **权限一致（重要）**：CANoe 16 与本工具必须在**相同 Windows 权限级别**下运行（通常均为普通用户权限启动；若以管理员身份启动了 CANoe，也请右键“以管理员身份运行”本工具，否则 Windows COM 接口会拒绝连接）。
+2. **硬件与驱动**：已安装 Vector XL 驱动，VN1630 / VN1640 / VN5620 等 Vector CAN-FD 盒已连接至目标 ZCU 且供电正常。
+3. **CANoe 16**：已安装并激活 Vector CANoe 16（支持 `/run` 与 `/pro`；**完全免 COM 依赖，无需注册 COM 组件**）。
+4. **支持多 CANoe 共存**：可放心保持您原有的实车录日志/仿真 CANoe 工程打开（**刷写期间保持原工程未启动运行即可**），本工具通过官方 `/m FBL_AutoTool` + 本地 FDX UDP 协议独立拉起并只控制专属 FBL 实例，绝不覆盖、不关闭其他 CANoe，也不改写原工程的 `"CANoe"` 通道映射。
 
 ---
 
@@ -64,13 +64,12 @@ FBL_onCAN_V2.2.1-DRE\
 
 ## 四、标准升级操作步骤
 
-### 步骤 1：打开 CANoe 16 工程
-1. 手动启动 **Vector CANoe 16**，打开 `FBL_onCAN_V2.2.1-DRE\FBL_test_ver100_v16.cfg`。
-2. 保持 CANoe 窗口打开即可（无论 Measurement 当前是运行还是停止，工具都会自动协调启停）。
+### 步骤 1：准备环境（无需手动先打开 FBL CANoe）
+1. 您原先正在使用的实车录日志/仿真 CANoe 工程**无需关闭**，只需在刷写前将其 Measurement **保持停止状态**（释放物理总线通道）。
+2. 双击 `FBL_AutoTool\start_fbl_tool.bat`（或直接双击 `FBL_AutoTool\dist\ZCU_FBL_AutoTool\ZCU_FBL_AutoTool.exe`）。
 
-### 步骤 2：启动一键刷写工具
-1. 双击 `FBL_AutoTool\start_fbl_tool.bat`（或直接双击 `FBL_AutoTool\dist\ZCU_FBL_AutoTool\ZCU_FBL_AutoTool.exe`）。
-2. 点击右上角 **「检测 CANoe」**，确认状态变为绿色：`CANoe 已连接 (FBL_test_ver100_v16.cfg | 已停止/运行中)`。
+### 步骤 2：（可选）预启动专属 FBL CANoe
+- 可直接跳到步骤 3~5 点击 **「▶ 开始一键升级」**（工具会自动拉起专属 FBL CANoe），也可提前点击右上角 **「启动/检测 FBL」**，看到状态变为绿色 `专属 FBL 就绪 (就绪(已停) · 共存N个其他CANoe)` 即表示多开隔离通道已就绪。
 
 ### 步骤 3：（仅首次使用）核对「高级与通讯设置」
 切换到 **「高级与通讯设置」** 标签页确认以下 5 项（修改后自动保存，后续无需再配）：
@@ -163,9 +162,9 @@ FBL_onCAN_V2.2.1-DRE\
 
 | 现象 | 常见原因 | 解决方法 |
 |---|---|---|
-| 报错 **`(-2147221005, '无效的类字符串')` / `0x800401F3`** | 该电脑的 CANoe COM 组件未在 Windows 注册表注册（多见于装卸过多版本 CANoe 后）。 | 按工具弹窗提示点击「是」一键以管理员身份运行 `RegisterComponents.exe`（或手动右键 `C:\Program Files\Vector CANoe 16\Exec64\RegisterComponents.exe` → 以管理员身份运行），完成后重启 CANoe 即可。 |
-| **同时打开多个 CANoe** 时提示“多开冲突 / COM 绑定到了其他仿真工程” | Windows COM 规范下 `CANoe.Application` 永远绑定到**最早启动**的那个 `CANoe64.exe` 进程；为保护您的仿真工程，工具绝不会静默覆盖其他工程。 | 关闭其他 CANoe 窗口只留 `FBL_test_ver100_v16.cfg`；若确实需要多开共存，请**先打开 `FBL_test_ver100_v16.cfg` 作为第一个启动的 CANoe**，再打开其他仿真工程即可长期互不干扰。 |
-| 点击「检测 CANoe」提示 **连接失败 / RPC 不可用** | ① 未先打开 CANoe 16；② CANoe 与本工具权限不一致（一个管理员、一个普通用户）。 | 手动打开 CANoe 16 加载 `FBL_test_ver100_v16.cfg`，保持两者权限级别一致。 |
+| 已打开其他录日志/仿真 CANoe 时，如何与 FBL 工具共存？ | v1.2 已全面改为 `/m FBL_AutoTool` + FDX 本地协议（免 COM）。 | 原 CANoe 窗口**保持打开、停止 Measurement** 即可，直接在本工具中刷写；刷完工具自动停测并释放通道，随后回到原 CANoe 点启动即可继续录日志与验证。 |
+| 点击「启动/检测 FBL」提示 **未找到 CANoe64.exe** | CANoe 16 安装在非标准路径且未写入环境变量。 | 确认本机已安装 CANoe 16，或在 `data\config.json` 的 `canoe_exe_path` 中填入 `CANoe64.exe` 完整路径。 |
+| 阶段 B 提示 **专属 FBL CANoe 启动超时** | 拉起专属 FBL CANoe 时弹出了 License/硬件提醒框等待点击。 | 切到新弹出的 `_FBL_AutoTool_Runner.cfg` CANoe 窗口点掉提示框后重试即可。 |
 | 阶段 A 报 **ECU 无响应 / 超时** | ① 控制器未上电或 CAN 线松脱；② 选错了 ZCUP/ZCUD；③ Vector 通道或数据段波特率不对（5M vs 2M）。 | 检查电源与接线；确认 ZCUP(772)/ZCUD(771)；在「高级与通讯设置」核对通道与波特率。 |
 | CANoe 面板亮红灯 / 原始 XML 顶层显示 `fail`，但本工具显示 **升级成功 ✓** | ECU 流控帧返回 `STmin=0x03`，触发客户脚本 `温馨提示` 规范检查，**并非刷写失败**。 | 属正常现象；只要本工具日志显示「已过滤 STmin 提示」且「全部升级流程成功完成 ✓」，即代表刷写与校验全部通过。 |
 | 阶段 B 报 **安全密钥无效 (`7F 27 35`)** 或 **DLL 加载失败** | 「高级与通讯设置」中的安全算法 DLL 路径丢失或选错。 | 确认指向 `FBL_onCAN_V2.2.1-DRE\GAC_ZCU_GENERATE_SA_new.dll`。 |

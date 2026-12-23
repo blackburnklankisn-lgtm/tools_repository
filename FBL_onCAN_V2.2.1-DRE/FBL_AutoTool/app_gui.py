@@ -6,7 +6,6 @@ under FBL_AutoTool/data/config.json.
 """
 from __future__ import annotations
 
-import ctypes
 import logging
 import os
 import queue
@@ -18,13 +17,7 @@ from tkinter import filedialog, messagebox, scrolledtext, simpledialog, ttk
 from typing import Any, Dict, List, Optional
 
 try:
-    from .canoe_fbl_driver import (
-        CanoeComNotRegisteredError,
-        CanoeFblDriver,
-        CanoeMultiInstanceConflictError,
-        CanoeNotRunningError,
-        _same_cfg_path,
-    )
+    from .canoe_fbl_driver import CanoeFblDriver, DEFAULT_FDX_PORT
     from .config_store import (
         BUS_TYPE_MAP,
         FLASH_MODES,
@@ -41,13 +34,7 @@ try:
     from .orchestrator import FblOrchestrator, RunResult
     from .zcu_uds_client import list_vector_channels
 except ImportError:
-    from canoe_fbl_driver import (
-        CanoeComNotRegisteredError,
-        CanoeFblDriver,
-        CanoeMultiInstanceConflictError,
-        CanoeNotRunningError,
-        _same_cfg_path,
-    )
+    from canoe_fbl_driver import CanoeFblDriver, DEFAULT_FDX_PORT
     from config_store import (
         BUS_TYPE_MAP,
         FLASH_MODES,
@@ -74,19 +61,23 @@ ESK_POLICY_OPTIONS = [
 class FblAutoToolApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title("ZCU FBL 一键刷写工具 v1.1（独立发布版）")
+        self.root.title("ZCU FBL 一键刷写工具 v1.2（多开隔离·免COM版）")
 
         sw = self.root.winfo_screenwidth()
         sh = self.root.winfo_screenheight()
-        win_w = max(840, min(940, sw - 40))
-        win_h = max(540, min(600, sh - 80))
+        win_w = max(880, min(980, sw - 30))
+        win_h = max(540, min(610, sh - 76))
         pos_x = max(10, (sw - win_w) // 2)
-        pos_y = max(10, min(32, (sh - win_h) // 4))
+        pos_y = max(10, min(30, (sh - win_h) // 4))
         self.root.geometry(f"{win_w}x{win_h}+{pos_x}+{pos_y}")
-        self.root.minsize(800, 520)
+        self.root.minsize(840, 520)
 
         self.store = ConfigStore()
         self.cfg: Dict[str, Any] = self.store.load()
+        self._canoe_driver = CanoeFblDriver(
+            fdx_port=int(self.cfg.get("fdx_port", DEFAULT_FDX_PORT)),
+            log_cb=lambda m: self._enqueue("log", m),
+        )
         self._ui_queue: queue.Queue = queue.Queue()
         self._cancel_event = threading.Event()
         self._worker_thread: Optional[threading.Thread] = None
@@ -143,10 +134,11 @@ class FblAutoToolApp:
         hdr = ttk.Frame(outer)
         hdr.pack(fill=tk.X, pady=(0, 4))
         ttk.Label(hdr, text="ZCU FBL 一键刷写工具", style="Title.TLabel").pack(side=tk.LEFT)
-        ttk.Label(hdr, text="  (基于客户 CANoe FBL_onCAN V2.2.1)", style="Sub.TLabel").pack(side=tk.LEFT)
-        ttk.Button(hdr, text="检测 CANoe", width=11, command=self._check_canoe_status).pack(side=tk.RIGHT)
-        self.canoe_status_lbl = ttk.Label(hdr, text="CANoe：未检测", style="Sub.TLabel")
-        self.canoe_status_lbl.pack(side=tk.RIGHT, padx=(0, 8))
+        ttk.Label(hdr, text="  (多开隔离 · FDX免COM · 基于客户 FBL V2.2.1)", style="Sub.TLabel").pack(side=tk.LEFT)
+        self.btn_check_canoe = ttk.Button(hdr, text="启动/检测 FBL", width=13, command=self._check_canoe_status)
+        self.btn_check_canoe.pack(side=tk.RIGHT)
+        self.canoe_status_lbl = ttk.Label(hdr, text="专属 FBL CANoe：待启动（不影响其他 CANoe）", style="Sub.TLabel")
+        self.canoe_status_lbl.pack(side=tk.RIGHT, padx=(0, 6))
 
         # 3-Tab Notebook
         self.notebook = ttk.Notebook(outer)
@@ -228,24 +220,24 @@ class FblAutoToolApp:
         self._mode_key_to_label = {k: v["label"] for k, v in FLASH_MODES.items()}
         mode_cb = ttk.Combobox(
             act, textvariable=self.flash_mode_var, values=list(self._mode_label_to_key.keys()),
-            width=25, state="readonly",
+            width=22, state="readonly",
         )
-        mode_cb.pack(side=tk.LEFT, padx=(0, 6))
+        mode_cb.pack(side=tk.LEFT, padx=(0, 5))
         mode_cb.bind("<<ComboboxSelected>>", lambda _e: self._save_ui_to_cfg())
 
-        self.btn_start = ttk.Button(act, text="▶ 开始一键升级", style="Accent.TButton", width=13, command=self._on_start_upgrade)
+        self.btn_start = ttk.Button(act, text="▶ 开始一键升级", style="Accent.TButton", width=12, command=self._on_start_upgrade)
         self.btn_start.pack(side=tk.LEFT, padx=(0, 4))
         self.btn_stop = ttk.Button(act, text="■ 停止", width=6, command=self._on_stop, state=tk.DISABLED)
-        self.btn_stop.pack(side=tk.LEFT, padx=(0, 6))
+        self.btn_stop.pack(side=tk.LEFT, padx=(0, 5))
 
         self.f195_var = tk.StringVar(value="")
-        self.f195_entry = ttk.Entry(act, textvariable=self.f195_var, width=19, state="readonly")
+        self.f195_entry = ttk.Entry(act, textvariable=self.f195_var, width=18, state="readonly")
         self.f195_entry.pack(side=tk.LEFT, padx=(0, 4))
         self.btn_read_f195 = ttk.Button(act, text="读取版本号", width=9, command=self._on_read_f195)
         self.btn_read_f195.pack(side=tk.LEFT, padx=(0, 4))
 
         self.btn_open_html = ttk.Button(act, text="HTML报告", width=8, command=self._open_latest_html, state=tk.DISABLED)
-        self.btn_open_html.pack(side=tk.RIGHT, padx=(4, 0))
+        self.btn_open_html.pack(side=tk.RIGHT, padx=(3, 0))
         ttk.Button(act, text="报告目录", width=8, command=self._open_report_dir).pack(side=tk.RIGHT)
 
         # 4. Compact Progress Row
@@ -832,8 +824,8 @@ class FblAutoToolApp:
                         self.flash_mode_var.set(self._mode_key_to_label[new_mode_key])
                         self.cfg["flash_mode"] = new_mode_key
                         self.store.save(self.cfg)
-                elif kind == "com_not_registered":
-                    self._offer_com_register_fix(args[0], args[1])
+                elif kind == "canoe_check_done":
+                    self._set_busy(False)
                 elif kind == "f195_read_done":
                     self._on_read_f195_finished(args[0])
                 elif kind == "upgrade_done":
@@ -851,76 +843,38 @@ class FblAutoToolApp:
         self.btn_start.config(state=tk.DISABLED if busy else tk.NORMAL)
         self.btn_stop.config(state=tk.NORMAL if busy else tk.DISABLED)
         self.btn_read_f195.config(state=tk.DISABLED if busy else tk.NORMAL)
+        self.btn_check_canoe.config(state=tk.DISABLED if busy else tk.NORMAL)
         self._update_zcu_dependent_ui()
-
-    def _offer_com_register_fix(self, err_msg: str, reg_exe: str) -> None:
-        if reg_exe and os.path.isfile(reg_exe):
-            ok = messagebox.askyesno(
-                "CANoe COM 未注册 — 一键修复",
-                f"{err_msg}\n\n"
-                "是否立即以管理员权限运行上述 RegisterComponents.exe 完成 CANoe COM 注册？\n"
-                "（建议先手动关闭正在运行的 CANoe，注册完成后再重新打开 CANoe）",
-                icon="warning",
-                parent=self.root,
-            )
-            if ok:
-                try:
-                    rc = ctypes.windll.shell32.ShellExecuteW(
-                        None, "runas", reg_exe, "", os.path.dirname(reg_exe), 1
-                    )
-                    if rc > 32:
-                        self._append_log(f"[COM修复] 已请求管理员运行 {reg_exe}，完成后请重启 CANoe 并点「检测 CANoe」。")
-                    else:
-                        messagebox.showerror("启动失败", f"无法提权启动 RegisterComponents.exe (返回码 {rc})，请手工右键以管理员身份运行：\n{reg_exe}", parent=self.root)
-                except Exception as exc:
-                    messagebox.showerror("启动失败", str(exc), parent=self.root)
-        else:
-            messagebox.showerror("CANoe COM 未注册 (0x800401F3)", err_msg, parent=self.root)
 
     # ── Actions ──────────────────────────────────────────────────────────
 
     def _check_canoe_status(self) -> None:
+        """Checks or launches our isolated `/m FBL_AutoTool` FDX CANoe instance (never touches other CANoes)."""
+        if self._running:
+            return
         self._save_ui_to_cfg()
-        cfg_path = self.cfg.get("canoe_cfg_path", "")
+        cfg_copy = dict(self.cfg)
+        self._set_busy(True)
+        self.canoe_status_lbl.config(text="正在连接/启动专属 FBL CANoe...", foreground="#005A9E")
 
         def _worker() -> None:
-            import pythoncom
-            pythoncom.CoInitialize()
             try:
-                drv = CanoeFblDriver(log_cb=lambda m: self._enqueue("log", m))
-                # Passive check: allow_launch=False so it NEVER spawns a new CANoe process
-                st = drv.connect(cfg_path=None, retries=1, allow_launch=False)
-                cur_cfg = st["cfg_path"]
-                loaded = os.path.basename(cur_cfg) if cur_cfg else "无工程"
-                proc_cnt = int(st.get("process_count", 1))
-                is_mismatch = bool(cfg_path and cur_cfg and not _same_cfg_path(cfg_path, cur_cfg))
-                if is_mismatch and proc_cnt >= 2:
-                    txt = f"CANoe 多开冲突 (COM连到 {loaded}，共{proc_cnt}个进程)"
-                    self._enqueue("canoe_status", txt, "#B00020")
-                    self._enqueue(
-                        "log",
-                        f"[告警] 检测到同时打开了 {proc_cnt} 个 CANoe，COM 默认绑定到最早启动的 {loaded}；"
-                        f"如需多开，请先启动 {os.path.basename(cfg_path)} 作为第一个 CANoe，再开其他仿真工程。",
-                    )
-                elif is_mismatch:
-                    txt = f"CANoe 已连到其他工程 ({loaded})"
-                    self._enqueue("canoe_status", txt, "#B26A00")
-                    self._enqueue("log", f"[提示] CANoe 当前加载的是 {cur_cfg}，并非目标 {cfg_path}（开始刷写前会弹窗确认）。")
-                else:
-                    txt = f"CANoe 已连接 ({loaded} | {'运行中' if st['running'] else '已停止'})"
-                    self._enqueue("canoe_status", txt, "#0B6E4F")
-            except CanoeComNotRegisteredError as exc:
-                self._enqueue("canoe_status", "CANoe COM 未注册 (0x800401F3)", "#B00020")
-                self._enqueue("log", f"[错误] {exc}")
-                self._enqueue("com_not_registered", str(exc), exc.register_exe)
-            except CanoeNotRunningError as exc:
-                self._enqueue("canoe_status", "CANoe 未运行（请先打开 CANoe 16）", "#B26A00")
-                self._enqueue("log", f"[提示] {exc}")
+                st = self._canoe_driver.ensure_fbl_instance(
+                    cfg_path=cfg_copy.get("canoe_cfg_path", ""),
+                    vector_channel=int(cfg_copy.get("vector_channel", 0)),
+                    auto_sync_channel=bool(cfg_copy.get("auto_sync_canoe_channel", True)),
+                    canoe_exe_path=str(cfg_copy.get("canoe_exe_path") or ""),
+                )
+                other_cnt = int(st.get("other_canoe_count", 0))
+                other_note = f" · 共存{other_cnt}个其他CANoe" if other_cnt else ""
+                run_note = "运行中" if st.get("running") else "就绪(已停)"
+                txt = f"专属 FBL 就绪 ({run_note}{other_note})"
+                self._enqueue("canoe_status", txt, "#0B6E4F")
             except Exception as exc:
-                self._enqueue("canoe_status", "CANoe 连接失败", "#B00020")
+                self._enqueue("canoe_status", "专属 FBL 启动/检测失败", "#B00020")
                 self._enqueue("log", f"[告警] {exc}")
             finally:
-                pythoncom.CoUninitialize()
+                self._enqueue("canoe_check_done")
 
         threading.Thread(target=_worker, daemon=True).start()
 
@@ -934,7 +888,11 @@ class FblAutoToolApp:
         cfg_copy = dict(self.cfg)
 
         def _worker() -> None:
-            orch = FblOrchestrator(self.store, log_cb=lambda m: self._enqueue("log", m))
+            orch = FblOrchestrator(
+                self.store,
+                canoe_driver=self._canoe_driver,
+                log_cb=lambda m: self._enqueue("log", m),
+            )
             out = orch.standalone_read_f195(cfg_copy)
             self._enqueue("f195_read_done", out)
 
@@ -1018,6 +976,7 @@ class FblAutoToolApp:
         def _worker() -> None:
             orch = FblOrchestrator(
                 self.store,
+                canoe_driver=self._canoe_driver,
                 log_cb=lambda m: self._enqueue("log", m),
                 stage_cb=lambda c, d: self._enqueue("stage", c, d),
                 progress_cb=lambda p, t: self._enqueue("progress", p, t),
@@ -1025,9 +984,13 @@ class FblAutoToolApp:
                 dev_warning_cb=_dev_warn_bridge,
                 mode_warning_cb=_mode_warn_bridge,
                 mode_switched_cb=lambda mk: self._enqueue("mode_switched", mk),
-                canoe_switch_confirm_cb=_confirm_bridge,
             )
             result = orch.run_upgrade(cfg_copy, cancel_event=self._cancel_event)
+            st = self._canoe_driver.ping_status()
+            if st.get("connected"):
+                other_cnt = int(st.get("other_canoe_count", 0))
+                other_note = f" · 共存{other_cnt}个其他CANoe" if other_cnt else ""
+                self._enqueue("canoe_status", f"专属 FBL 就绪 (已停{other_note})", "#0B6E4F")
             self._enqueue("upgrade_done", result)
 
         self._worker_thread = threading.Thread(target=_worker, daemon=True)
@@ -1075,14 +1038,11 @@ class FblAutoToolApp:
             if res.esk_backup_path:
                 self._append_log(f"  [保护提示] 刷前 ESK 已安全保存在：{res.esk_backup_path}")
             self._append_log("========================================")
-            if res.register_exe or "0x800401F3" in res.message:
-                self._offer_com_register_fix(res.error_detail or res.message, res.register_exe)
-            else:
-                messagebox.showerror(
-                    "升级未完成",
-                    f"{res.message}\n\n详情：\n{res.error_detail or '请查看运行日志'}",
-                    parent=self.root,
-                )
+            messagebox.showerror(
+                "升级未完成",
+                f"{res.message}\n\n详情：\n{res.error_detail or '请查看运行日志'}",
+                parent=self.root,
+            )
 
     def _on_stop(self) -> None:
         if not self._running:
@@ -1099,7 +1059,11 @@ class FblAutoToolApp:
         cfg_copy = dict(self.cfg)
 
         def _worker() -> None:
-            orch = FblOrchestrator(self.store, log_cb=lambda m: self._enqueue("log", m))
+            orch = FblOrchestrator(
+                self.store,
+                canoe_driver=self._canoe_driver,
+                log_cb=lambda m: self._enqueue("log", m),
+            )
             out = orch.standalone_read_esk(cfg_copy)
             self._enqueue("esk_read_done", out)
 
@@ -1141,7 +1105,11 @@ class FblAutoToolApp:
         esk_hex = chosen["esk_hex"]
 
         def _worker() -> None:
-            orch = FblOrchestrator(self.store, log_cb=lambda m: self._enqueue("log", m))
+            orch = FblOrchestrator(
+                self.store,
+                canoe_driver=self._canoe_driver,
+                log_cb=lambda m: self._enqueue("log", m),
+            )
             out = orch.standalone_write_esk(cfg_copy, esk_hex)
             self._enqueue("esk_write_done", out)
 
@@ -1178,6 +1146,10 @@ class FblAutoToolApp:
                 return
             self._cancel_event.set()
         self._save_ui_to_cfg()
+        try:
+            self._canoe_driver.shutdown_managed_instance(cleanup_files=True)
+        except Exception:
+            pass
         self.root.destroy()
 
 

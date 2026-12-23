@@ -139,6 +139,8 @@ def default_config(project_dir: Optional[Path] = None) -> Dict[str, Any]:
         "esk_policy": "force",  # "force" (always backup & write-back on ZCUP) | "skip"
         "default_vehicle_id": "ZCUP",
         "canoe_cfg_path": default_cfg if os.path.isfile(default_cfg) else "",
+        "canoe_exe_path": "",
+        "fdx_port": 2899,
         "vector_channel": 0,
         "auto_sync_canoe_channel": True,
         "nominal_bitrate": 500000,

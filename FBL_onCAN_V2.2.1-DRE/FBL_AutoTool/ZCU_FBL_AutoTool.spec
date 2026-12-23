@@ -3,7 +3,7 @@ from PyInstaller.utils.hooks import collect_submodules
 from PyInstaller.utils.hooks import copy_metadata
 
 datas = []
-hiddenimports = ['win32com.client', 'win32com.client.dynamic', 'pythoncom', 'pywintypes']
+hiddenimports = []
 datas += copy_metadata('python-can')
 hiddenimports += collect_submodules('can.interfaces.vector')
 
@@ -17,7 +17,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['numpy', 'scipy', 'matplotlib', 'pandas', 'PIL', 'pytest'],
+    excludes=['win32com', 'pythoncom', 'pywintypes', 'win32api', 'numpy', 'scipy', 'matplotlib', 'pandas', 'PIL', 'pytest'],
     noarchive=False,
     optimize=0,
 )
