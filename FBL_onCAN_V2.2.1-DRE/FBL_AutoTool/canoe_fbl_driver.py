@@ -607,32 +607,46 @@ class CanoeFblDriver:
         """Ensures our dedicated `/m FBL_AutoTool` FDX CANoe instance is running and ready.
 
         - Completely coexists with any other CANoe instances already open on the desktop.
-        - Restarts ONLY our own managed FBL PID if the selected hardware channel changed.
+        - Hot-swaps the physical hardware channel via xlSetApplConfig WITHOUT closing/restarting CANoe
+          (CANoe 16 reloads `FBL_AutoTool` CAN 1 mapping fresh on every Measurement Start).
         """
+        cur_state = self.fdx.get_measurement_state(timeout=0.5)
+        abs_cfg = os.path.abspath(cfg_path)
+        cfg_changed = (
+            cur_state is not None
+            and bool(self._active_base_cfg)
+            and os.path.normcase(self._active_base_cfg) != os.path.normcase(abs_cfg)
+        )
+
+        if cur_state is not None and not cfg_changed:
+            if auto_sync_channel:
+                # Stop measurement first if active so CANoe releases the previous physical port
+                if cur_state != STATE_NOT_RUNNING:
+                    self.ensure_measurement_stopped(timeout_sec=12.0, cooldown_sec=0.3)
+                ok, new_hw, _ = self.sync_channel_mapping(vector_channel)
+                if ok and new_hw is not None:
+                    if self._active_channel_hw is not None and new_hw != self._active_channel_hw:
+                        self._log(
+                            "[FBL-CANoe] 已免重启热切换物理通道 ✓"
+                            "（无需关闭 FBL CANoe，下次启动 Measurement 自动绑定新通道）"
+                        )
+                    self._active_channel_hw = new_hw
+            st = self.ping_status()
+            self._log(
+                f"[FBL-CANoe] 已复用到正在运行的专属 FBL 实例 "
+                f"(FDX 127.0.0.1:{self.fdx_port}, state={st['state']})"
+            )
+            return st
+
+        if cfg_changed:
+            self._log("[FBL-CANoe] 检测到 FBL 工程路径已变更，重启专属 FBL 实例...")
+            self.shutdown_managed_instance(cleanup_files=False)
+
         new_hw: Optional[Tuple[int, int, int]] = None
         if auto_sync_channel:
             ok, new_hw, _ = self.sync_channel_mapping(vector_channel)
             if not ok:
                 new_hw = None
-
-        cur_state = self.fdx.get_measurement_state(timeout=0.5)
-        abs_cfg = os.path.abspath(cfg_path)
-        need_relaunch = False
-
-        if cur_state is not None:
-            # Reuse existing FBL FDX instance unless channel or base cfg changed
-            if new_hw is not None and self._active_channel_hw is not None and new_hw != self._active_channel_hw:
-                self._log("[FBL-CANoe] 检测到刷写物理通道已变更，重启专属 FBL 实例使新通道映射生效...")
-                need_relaunch = True
-            elif self._active_base_cfg and os.path.normcase(self._active_base_cfg) != os.path.normcase(abs_cfg):
-                self._log("[FBL-CANoe] 检测到 FBL 工程路径已变更，重启专属 FBL 实例...")
-                need_relaunch = True
-            else:
-                self._log(f"[FBL-CANoe] 已复用到正在运行的专属 FBL 实例 (FDX 127.0.0.1:{self.fdx_port}, state={cur_state})")
-                return self.ping_status()
-
-        if need_relaunch:
-            self.shutdown_managed_instance(cleanup_files=False)
 
         exe = find_canoe_exe(canoe_exe_path)
         if not exe:

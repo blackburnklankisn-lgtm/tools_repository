@@ -1,0 +1,29 @@
+{
+  "zcu_type": "ZCUD",
+  "bus_type": "CANFD",
+  "flash_mode": "normal_x1",
+  "esk_policy": "force",
+  "default_vehicle_id": "ZCUP",
+  "canoe_cfg_path": "D:\\recording\\AI_tool\\tools_repository\\FBL_onCAN_V2.2.1-DRE\\FBL_test_ver100_v16.cfg",
+  "canoe_exe_path": "",
+  "fdx_port": 2899,
+  "vector_channel": 10,
+  "auto_sync_canoe_channel": true,
+  "nominal_bitrate": 500000,
+  "data_bitrate": 5000000,
+  "brs": true,
+  "filter_stmin_fail": true,
+  "last_browse_dir": "D:\\recording\\AI_tool\\AI_Analysis_PR\\temp_files\\AY5T_ZSW_PT1_23_04_261204_master_C0_ToGAC\\ZCUD\\bin-gi",
+  "slots": {
+    "ZCUD": {
+      "flash_driver": "D:\\recording\\AI_tool\\AI_Analysis_PR\\temp_files\\AY5T_ZSW_PT1_23_04_261204_master_C0_ToGAC\\ZCUD\\bin-gi\\OTA_dev_FlashDrv_zcud.bin",
+      "app_file": "D:\\recording\\AI_tool\\AI_Analysis_PR\\temp_files\\AY5T_ZSW_PT1_23_04_261204_master_C0_ToGAC\\ZCUD\\bin-gi\\OTA_dev_AY5T_zcud.bin",
+      "security_dll": "D:\\recording\\AI_tool\\tools_repository\\FBL_onCAN_V2.2.1-DRE\\GAC_ZCU_GENERATE_SA_new.dll"
+    },
+    "ZCUP": {
+      "flash_driver": "D:\\recording\\AI_tool\\AI_Analysis_PR\\temp_files\\AY5T_ZSW_PT1_23_04_261204_master_C0_ToGAC\\ZCUP\\bin-gi\\OTA_dev_FlashDrv_zcup.bin",
+      "app_file": "D:\\recording\\AI_tool\\AI_Analysis_PR\\temp_files\\AY5T_ZSW_PT1_23_04_261204_master_C0_ToGAC\\ZCUP\\bin-gi\\OTA_dev_AY5T_zcup.bin",
+      "security_dll": "D:\\recording\\AI_tool\\tools_repository\\FBL_onCAN_V2.2.1-DRE\\GAC_ZCU_GENERATE_SA_new.dll"
+    }
+  }
+}

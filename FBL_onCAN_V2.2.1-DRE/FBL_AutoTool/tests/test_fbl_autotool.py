@@ -360,3 +360,23 @@ def test_fdx_protocol_runner_files_and_isolated_channel_sync(tmp_path: Path):
         mock_sync.assert_called_once_with(
             app_name=CANOE_FBL_APP_NAME, app_channel=0, hw_type=66, hw_index=0, hw_channel=5
         )
+
+    # 4) Switching channels (e.g. ZCUR VN5620 Ch6 -> ZCUL VN1640 Ch4) hot-swaps WITHOUT restarting CANoe
+    drv._active_channel_hw = (66, 0, 5)
+    drv._active_base_cfg = str(orig_cfg.resolve())
+    with patch.object(drv.fdx, "get_measurement_state", return_value=1), \
+         patch.object(
+             canoe_fbl_driver, "get_channel_hw_info",
+             return_value={"channel_index": 3, "name": "VN1640A Channel 4", "hw_type": 59, "hw_index": 0, "hw_channel": 3},
+         ), \
+         patch.object(canoe_fbl_driver, "sync_vector_appl_config", return_value=(True, "OK")) as mock_swap, \
+         patch.object(drv, "shutdown_managed_instance") as mock_shutdown, \
+         patch.object(canoe_fbl_driver.subprocess, "Popen") as mock_popen:
+        st = drv.ensure_fbl_instance(cfg_path=str(orig_cfg), vector_channel=3, auto_sync_channel=True)
+        assert st["connected"] is True
+        assert drv._active_channel_hw == (59, 0, 3)
+        mock_swap.assert_called_once_with(
+            app_name=CANOE_FBL_APP_NAME, app_channel=0, hw_type=59, hw_index=0, hw_channel=3
+        )
+        mock_shutdown.assert_not_called()
+        mock_popen.assert_not_called()
